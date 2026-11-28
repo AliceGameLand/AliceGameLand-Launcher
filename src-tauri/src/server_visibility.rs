@@ -113,7 +113,7 @@ impl Policy {
     }
 }
 
-fn normalize_uuid(id: &str) -> Option<String> {
+pub(crate) fn normalize_uuid(id: &str) -> Option<String> {
     let compact = id.replace('-', "");
     if compact.len() != 32 || !compact.bytes().all(|byte| byte.is_ascii_hexdigit()) {
         return None;

@@ -230,6 +230,17 @@ impl Server {
         })
     }
 
+    pub fn files_for_instance(&self, instance: &Path) -> Result<Vec<PlannedArtifact>> {
+        let base = Path::new("instances").join(&self.id);
+        let mut files = self.files()?;
+        for file in &mut files {
+            if let Ok(relative) = file.relative_path.strip_prefix(&base) {
+                file.relative_path = instance.join(relative);
+            }
+        }
+        Ok(files)
+    }
+
     pub fn files(&self) -> Result<Vec<PlannedArtifact>> {
         let mut files = Vec::new();
         for module in &self.modules {

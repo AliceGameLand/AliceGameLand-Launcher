@@ -23,22 +23,24 @@ use crate::{
 
 static PREPARATION: Mutex<()> = Mutex::new(());
 type AttachedChild = Arc<Mutex<Child>>;
-static RUNNING: LazyLock<Mutex<HashMap<String, Option<AttachedChild>>>> =
+type GameKey = (String, String);
+static RUNNING: LazyLock<Mutex<HashMap<GameKey, Option<AttachedChild>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
-struct RunningGame(String);
+struct RunningGame(GameKey);
 
 impl RunningGame {
-    fn reserve(server_id: String) -> Result<Self> {
+    fn reserve(server_id: &str, account_id: &str) -> Result<Self> {
+        let key = (server_id.to_owned(), crate::server_visibility::normalize_uuid(account_id).ok_or("계정 UUID가 올바르지 않아요.")?);
         let mut running = RUNNING
             .lock()
             .map_err(|_| "실행 중인 게임을 확인하지 못했어요.")?;
-        let std::collections::hash_map::Entry::Vacant(slot) = running.entry(server_id.clone())
+        let std::collections::hash_map::Entry::Vacant(slot) = running.entry(key.clone())
         else {
-            return Err("이 서버의 게임이 이미 실행 중이에요.".into());
+            return Err("이 계정으로 이 서버의 게임이 이미 실행 중이에요.".into());
         };
         slot.insert(None);
-        Ok(Self(server_id))
+        Ok(Self(key))
     }
 }
 
@@ -73,9 +75,10 @@ fn prepare_files(
     profile: &Path,
     root: &Path,
     server_id: &str,
+    account_id: &str,
     custom_java: Option<&Path>,
     progress: &Channel<LaunchProgress>,
-) -> Result<(Server, PathBuf)> {
+) -> Result<(Server, PathBuf, PathBuf)> {
     if !root.is_absolute() {
         return Err("게임 데이터 폴더는 절대 경로여야 해요.".into());
     }
@@ -106,7 +109,8 @@ fn prepare_files(
     fs::create_dir_all(root)?;
     let canonical_root = root.canonicalize()?;
     let cache = ValidationCache::load(&profile.join("validation-cache-v1.json"));
-    let mut files = server.files()?;
+    let instance = crate::account_instance::directory(root, server_id, account_id)?;
+    let mut files = server.files_for_instance(&instance)?;
     files.extend(minecraft::files(
         &client,
         &canonical_root,
@@ -117,7 +121,7 @@ fn prepare_files(
     // Verified files remain reusable after an interrupted transfer. Cache persistence is best effort.
     let _ = cache.flush();
     prepared?;
-    Ok((server, java))
+    Ok((server, java, root.join(instance)))
 }
 
 fn nonempty_zip(path: &Path) -> bool {
@@ -313,15 +317,15 @@ fn prepare_launch(
     session: GameSession,
     progress: &Channel<LaunchProgress>,
 ) -> Result<PreparedLaunch> {
-    let (server, java) = prepare_files(
+    let (server, java, instance) = prepare_files(
         &launch.profile,
         &launch.root,
         &launch.server_id,
+        &session.profile.id,
         launch.java_options.custom_executable.as_deref(),
         progress,
     )?;
     let common = launch.root.join("common");
-    let instance = launch.root.join("instances").join(&server.id);
     // Windows Java converts command-line arguments through the system code page.
     let java_root = if cfg!(windows) {
         Path::new("../..")
@@ -487,7 +491,7 @@ pub fn play(
     progress: Channel<LaunchProgress>,
     on_event: impl Fn(ProcessEvent) + Send + 'static,
 ) -> Result<u32> {
-    let running = RunningGame::reserve(launch.server_id.clone())?;
+    let running = RunningGame::reserve(&launch.server_id, &session.profile.id)?;
     let _preparation = PREPARATION
         .try_lock()
         .map_err(|_| "다른 서버의 파일을 준비하고 있어요.")?;
@@ -534,6 +538,22 @@ pub fn play(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn different_accounts_can_run_the_same_server_and_exit_independently() {
+        let server = "multi-account-test";
+        let a = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+        let b = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+        let first = RunningGame::reserve(server, a).unwrap();
+        let second = RunningGame::reserve(server, b).unwrap();
+        assert!(RunningGame::reserve(server, "AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA").is_err());
+        drop(first);
+        let first_again = RunningGame::reserve(server, a).unwrap();
+        assert!(RunningGame::reserve(server, b).is_err());
+        drop(second);
+        assert!(RunningGame::reserve(server, b).is_ok());
+        drop(first_again);
+    }
 
     #[test]
     #[ignore = "downloads the live Minecraft distribution and installs the NeoForge client loader"]

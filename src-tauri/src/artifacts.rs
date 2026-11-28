@@ -152,7 +152,7 @@ pub fn validate_metadata(download: &Download) -> Result<()> {
     Ok(())
 }
 
-fn canonical_target(root: &Path, relative: &Path) -> Result<PathBuf> {
+pub(crate) fn canonical_target(root: &Path, relative: &Path) -> Result<PathBuf> {
     let mut parent = root.to_path_buf();
     for component in relative
         .parent()

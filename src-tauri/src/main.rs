@@ -8,6 +8,7 @@ mod artifacts;
 mod auth;
 mod distribution;
 mod game;
+mod account_instance;
 mod instance_settings;
 mod java;
 mod minecraft;
@@ -88,18 +89,21 @@ impl Launcher {
             .ok_or_else(|| "게임 데이터 폴더를 찾지 못했어요.".into())
     }
 
-    fn instance(&self, server_id: &str) -> Result<(&Server, PathBuf), String> {
+    async fn instance(&self, app: AppHandle, server_id: &str) -> Result<(&Server, PathBuf), String> {
         let server = self
             .servers
             .iter()
             .find(|server| server.id == server_id)
             .ok_or("서버를 찾지 못했어요.")?;
-        let instance = self.data_directory()?.join("instances").join(&server.id);
+        let profile = auth::account_profile(app).await?.ok_or("Microsoft 계정에 로그인해 주세요.")?;
+        let root = self.data_directory()?;
+        let relative = account_instance::directory(&root, &server.id, &profile.id).map_err(|error| error.to_string())?;
+        let instance = root.join(relative);
         Ok((server, instance))
     }
 
-    fn mod_instance(&self, server_id: &str) -> Result<(Server, PathBuf), String> {
-        let (server, instance) = self.instance(server_id)?;
+    async fn mod_instance(&self, app: AppHandle, server_id: &str) -> Result<(Server, PathBuf), String> {
+        let (server, instance) = self.instance(app, server_id).await?;
         let current =
             Distribution::local(&self.preferences_path.with_file_name("distribution.json"))
                 .map_err(|_| "배포 목록을 읽지 못했어요.")?;
@@ -444,23 +448,25 @@ fn open_launcher_logs(launcher: State<'_, Launcher>) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn mod_settings(
+async fn mod_settings(
+    app: AppHandle,
     server_id: String,
     launcher: State<'_, Launcher>,
 ) -> Result<instance_settings::ModSettings, String> {
-    let (server, instance) = launcher.mod_instance(&server_id)?;
+    let (server, instance) = launcher.mod_instance(app, &server_id).await?;
     instance_settings::ModSettings::load(&server, &instance)
         .map_err(|_| "모드 폴더를 읽지 못했어요.".into())
 }
 
 #[tauri::command]
 async fn change_local_mod(
+    app: AppHandle,
     server_id: String,
     file: PathBuf,
     action: instance_settings::LocalModAction,
     launcher: State<'_, Launcher>,
 ) -> Result<Option<PathBuf>, String> {
-    let (server, instance) = launcher.mod_instance(&server_id)?;
+    let (server, instance) = launcher.mod_instance(app, &server_id).await?;
     tauri::async_runtime::spawn_blocking(move || {
         instance_settings::change_local_mod(&server, &instance, &file, action)
     })
@@ -470,22 +476,24 @@ async fn change_local_mod(
 }
 
 #[tauri::command]
-fn open_instance_folder(
+async fn open_instance_folder(
+    app: AppHandle,
     server_id: String,
     folder: instance_settings::InstanceFolder,
     launcher: State<'_, Launcher>,
 ) -> Result<(), String> {
-    let (_, instance) = launcher.instance(&server_id)?;
+    let (_, instance) = launcher.instance(app, &server_id).await?;
     open_folder(instance.join(folder.name()))
 }
 
 #[tauri::command]
-fn select_shaderpack(
+async fn select_shaderpack(
+    app: AppHandle,
     server_id: String,
     shader: Option<String>,
     launcher: State<'_, Launcher>,
 ) -> Result<(), String> {
-    let (_, instance) = launcher.instance(&server_id)?;
+    let (_, instance) = launcher.instance(app, &server_id).await?;
     instance_settings::select_shader(&instance, shader.as_deref())
         .map_err(|_| "Iris 셰이더 설정을 저장하지 못했어요.".into())
 }
