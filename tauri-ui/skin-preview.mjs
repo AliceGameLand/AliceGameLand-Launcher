@@ -99,7 +99,9 @@ function cube(document, part, image, uv, inflate, resolution = 1) {
 }
 
 export function createSkinPreview(stage, figure) {
+    const document = figure.ownerDocument
     let yaw, pitch, drag
+    let renderedSkin, renderedModel, renderedCape, capeNode
     const rotate = () => {
         figure.style.transform = 'rotateX(' + pitch + 'deg) rotateY(' + yaw + 'deg)'
     }
@@ -147,22 +149,39 @@ export function createSkinPreview(stage, figure) {
             rotate()
         },
         render(image, model, cape) {
-            const document = figure.ownerDocument
-            const legacy = image?.height === 32
-            const nodes = []
-            for (const part of parts(model, legacy)) {
-                nodes.push(cube(document, part, image, part.uv, 0))
-                if (image && (!legacy || part.inflate)) nodes.push(cube(document, part, image, part.layer, part.inflate ?? .25))
+            if (renderedSkin !== image || renderedModel !== model) {
+                const legacy = image?.height === 32
+                const nodes = []
+                for (const part of parts(model, legacy)) {
+                    nodes.push(cube(document, part, image, part.uv, 0))
+                    if (image && (!legacy || part.inflate)) {
+                        nodes.push(cube(document, part, image, part.layer, part.inflate ?? .25))
+                    }
+                }
+                if (capeNode) nodes.push(capeNode)
+                figure.replaceChildren(...nodes)
+                renderedSkin = image
+                renderedModel = model
             }
-            if (cape) {
-                // The outer cape faces away from the player and trails behind the shoulders.
-                const part = { x: 0, y: 0, z: -3.7, size: [10, 16, 1], rotation: 'rotateX(-10deg)' }
-                nodes.push(cube(document, part, cape, [0, 0], 0, Math.max(1, cape.width / 64)))
+            if (renderedCape !== cape) {
+                capeNode?.remove()
+                capeNode = null
+                if (cape) {
+                    // Rotate the cape's texture front outward and let its hem trail behind the shoulders.
+                    const part = { x: 0, y: 0, z: -4.25, size: [10, 16, 1], rotation: 'rotateX(-11deg) rotateY(180deg)' }
+                    capeNode = cube(document, part, cape, [0, 0], 0, Math.max(1, cape.width / 64))
+                    figure.append(capeNode)
+                }
+                renderedCape = cape
             }
-            figure.replaceChildren(...nodes)
         },
         clear() {
+            if (renderedModel === undefined) return
             figure.replaceChildren()
+            renderedSkin = undefined
+            renderedModel = undefined
+            renderedCape = undefined
+            capeNode = null
         }
     }
 }
