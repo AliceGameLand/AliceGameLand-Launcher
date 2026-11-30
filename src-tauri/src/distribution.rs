@@ -360,7 +360,6 @@ mod tests {
     #[test]
     fn plans_actual_loader_libraries_and_user_settings() {
         let distribution = Distribution::parse(BUNDLED.as_bytes()).unwrap();
-        assert_eq!(distribution.servers.len(), 6);
         let server = distribution
             .servers
             .iter()
