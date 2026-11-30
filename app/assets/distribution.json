@@ -1,5 +1,5 @@
 {
-  "version": "1.0.260",
+  "version": "1.0.261",
   "discord": {
     "clientId": "1552647446025216110"
   },
@@ -4346,8 +4346,8 @@
         "largeImageText": "혜안져스 크라임씬2",
         "largeImageKey": "https://github.com/AliceGameLand/AliceGameLand-Distribution/releases/download/crime-v1.0.1/crime-scene.png"
       },
-      "version": "1.0.0",
-      "address": "alicehiyam-oracle.dreamcraft.kr:25569",
+      "version": "1.0.1",
+      "address": "alicehiyam-oracle.dreamcraft.kr:25566",
       "minecraftVersion": "26.2",
       "javaOptions": {
         "supported": ">=25.x <26",
@@ -5113,7 +5113,7 @@
           "type": "File",
           "artifact": {
             "size": 99,
-            "url": "https://github.com/AliceGameLand/AliceGameLand-Distribution/releases/download/crime-scene2-v1.0.260/crime-scene2-servers.dat",
+            "url": "https://github.com/AliceGameLand/AliceGameLand-Distribution/releases/download/crime-scene2-v1.0.261/crime-scene2-servers.dat",
             "path": "servers.dat"
           }
         },

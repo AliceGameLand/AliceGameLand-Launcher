@@ -29,6 +29,8 @@ jobs:
         run: |
           npm run tauri -- build --ci --no-bundle -- --locked
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo test --release --locked --manifest-path src-tauri/Cargo.toml distribution::tests
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node scripts/build-tauri-setup.mjs
       - if: runner.os == 'macOS'
         run: |

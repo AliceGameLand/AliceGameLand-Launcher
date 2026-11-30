@@ -6,6 +6,7 @@ use std::{
 };
 
 use reqwest::{blocking::Client, Url};
+use semver::Version;
 use serde::{Deserialize, Serialize};
 
 use crate::artifacts::{self, safe_segment, Download, Hash, PlannedArtifact, Result};
@@ -16,6 +17,8 @@ const MANIFEST_LIMIT: u64 = 8 * 1024 * 1024;
 
 #[derive(Deserialize)]
 pub struct Distribution {
+    #[serde(default)]
+    version: String,
     pub servers: Vec<Server>,
 }
 
@@ -124,20 +127,32 @@ impl Distribution {
     }
 
     pub fn local(path: &Path) -> Result<Self> {
+        let bundled = Self::parse(BUNDLED.as_bytes());
         match fs::File::open(path) {
             Ok(file) => {
                 let mut raw = Vec::new();
                 file.take(MANIFEST_LIMIT + 1).read_to_end(&mut raw)?;
                 if raw.len() as u64 <= MANIFEST_LIMIT {
                     if let Ok(distribution) = Self::parse(&raw) {
-                        return Ok(distribution);
+                        let cached_version = Version::parse(&distribution.version).ok();
+                        let bundled_version = bundled
+                            .as_ref()
+                            .ok()
+                            .and_then(|manifest| Version::parse(&manifest.version).ok());
+                        let stale = matches!(
+                            (cached_version, bundled_version),
+                            (Some(cached), Some(bundled)) if cached < bundled
+                        );
+                        if !stale {
+                            return Ok(distribution);
+                        }
                     }
                 }
             }
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
             Err(error) => return Err(error.into()),
         }
-        Self::parse(BUNDLED.as_bytes())
+        bundled
     }
 
     pub fn refresh(client: &Client, path: &Path) -> Result<Self> {
@@ -356,6 +371,31 @@ fn maven_path(id: &str) -> Result<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stale_cache_cannot_hide_servers_from_the_newer_bundled_list() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("distribution.json");
+        let mut cache: serde_json::Value = serde_json::from_str(BUNDLED).unwrap();
+        cache["version"] = "0.0.1".into();
+        cache["servers"]
+            .as_array_mut()
+            .unwrap()
+            .retain(|server| server["id"] != "AliceCrimeScene2-26.2");
+        fs::write(&path, serde_json::to_vec(&cache).unwrap()).unwrap();
+        assert!(Distribution::local(&path)
+            .unwrap()
+            .servers
+            .iter()
+            .any(|server| server.id == "AliceCrimeScene2-26.2"));
+
+        let bundled = Distribution::parse(BUNDLED.as_bytes()).unwrap();
+        let mut newer = Version::parse(&bundled.version).unwrap();
+        newer.patch += 1;
+        cache["version"] = newer.to_string().into();
+        fs::write(&path, serde_json::to_vec(&cache).unwrap()).unwrap();
+        assert_eq!(Distribution::local(&path).unwrap().version, newer.to_string());
+    }
 
     #[test]
     fn plans_actual_loader_libraries_and_user_settings() {
