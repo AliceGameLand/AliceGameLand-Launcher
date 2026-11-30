@@ -1,5 +1,5 @@
 {
-  "version": "1.0.272",
+  "version": "1.0.273",
   "discord": {
     "clientId": "1552647446025216110"
   },
@@ -4340,13 +4340,13 @@
       "id": "AliceCrimeScene2-26.2",
       "name": "혜안져스 크라임씬2",
       "description": "Minecraft 26.2 · NeoForge",
-      "icon": "https://github.com/AliceGameLand/AliceGameLand-Distribution/releases/download/crime-scene2-mods-icon-v1.0.272/crime-scene2.png",
+      "icon": "https://github.com/AliceGameLand/AliceGameLand-Distribution/releases/download/crime-scene2-mods-icon-v1.0.273/crime-scene2.png",
       "discord": {
         "shortId": "혜안져스 크라임씬2",
         "largeImageText": "혜안져스 크라임씬2",
-        "largeImageKey": "https://github.com/AliceGameLand/AliceGameLand-Distribution/releases/download/crime-scene2-mods-icon-v1.0.272/crime-scene2.png"
+        "largeImageKey": "https://github.com/AliceGameLand/AliceGameLand-Distribution/releases/download/crime-scene2-mods-icon-v1.0.273/crime-scene2.png"
       },
-      "version": "1.0.12",
+      "version": "1.0.13",
       "address": "alicehiyam-oracle.dreamcraft.kr:25566",
       "minecraftVersion": "26.2",
       "javaOptions": {
@@ -4696,9 +4696,9 @@
           "name": "AliceCrewmates-26.2-1.0.0.jar",
           "type": "File",
           "artifact": {
-            "size": 27076,
-            "MD5": "b47ee31ed0b44ac6990511551a70af91",
-            "url": "https://github.com/AliceGameLand/AliceGameLand-Distribution/releases/download/crime-scene2-crewmates-colors-v1.0.269/AliceCrewmates-26.2-1.1.0.jar",
+            "size": 27185,
+            "MD5": "85b04470fd3483e9c429439dc90d7c4a",
+            "url": "https://github.com/AliceGameLand/AliceGameLand-Distribution/releases/download/crime-scene2-dot-sky-blue-v1.0.272/AliceCrewmates-26.2-1.1.1.jar",
             "path": "mods/AliceCrewmates-26.2-1.0.0.jar"
           }
         },
