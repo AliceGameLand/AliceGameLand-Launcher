@@ -29,7 +29,10 @@ impl Group {
             ),
             Self::Hyeanjyeoseu => matches!(
                 server_id,
-                "AliceGameLand-26.2" | "AliceCrimeScene-26.2" | "AliceTailTag-26.2"
+                "AliceGameLand-26.2"
+                    | "AliceCrimeScene-26.2"
+                    | "AliceCrimeScene2-26.2"
+                    | "AliceTailTag-26.2"
             ),
         }
     }
@@ -154,7 +157,7 @@ mod tests {
                 .map(|server| server.id.as_str())
                 .collect::<Vec<_>>()
         };
-        assert_eq!(visible(ADMIN).len(), 6);
+        assert_eq!(visible(ADMIN).len(), 7);
         assert!(policy.allows(ADMIN, "future-server"));
         assert_eq!(
             visible(BURCOMPANY),
@@ -168,6 +171,7 @@ mod tests {
             "AliceTailTag-26.2",
             "AliceGameLand-26.2",
             "AliceCrimeScene-26.2",
+            "AliceCrimeScene2-26.2",
         ];
         assert_eq!(visible(HEYAN), heyan_servers);
         assert_eq!(visible("a0bc24d3c19d40c394a74a8c730adfbc"), heyan_servers);
