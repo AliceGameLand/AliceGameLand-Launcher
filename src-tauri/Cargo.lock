@@ -19,7 +19,7 @@ dependencies = [
 
 [[package]]
 name = "alice-gameland"
-version = "1.0.58"
+version = "1.0.59"
 dependencies = [
  "base64 0.22.1",
  "flate2",
