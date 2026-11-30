@@ -418,13 +418,33 @@ pub async fn game_session(app: &AppHandle, expected_profile: &str) -> Result<Gam
 }
 
 #[tauri::command]
+pub async fn account_skin_preview(
+    app: AppHandle,
+    account_id: String,
+) -> Result<Option<skin::CurrentSkin>> {
+    let account = appearance_account(&app, &account_id).await?;
+    if let Some(saved) = skin::CurrentSkin::from_profile(&account.profile) {
+        return Ok(Some(saved));
+    }
+    // Imported accounts may lack a stored texture. Resolve only their public skin.
+    skin::public_preview(&login_client()?, &account.profile.id).await
+}
+
+#[tauri::command]
 pub async fn account_appearance(app: AppHandle, account_id: String) -> Result<skin::Appearance> {
     let _login = LOGIN
         .try_lock()
         .map_err(|_| "Microsoft 계정을 확인 중이에요. 잠시 후 다시 시도해 주세요.")?;
     let client = login_client()?;
-    let (session, capes) = appearance_session(&app, &client, &account_id).await?;
-    Ok(skin::Appearance::new(&session.profile, capes))
+    let account = appearance_account(&app, &account_id).await?;
+    let saved_skin = skin::CurrentSkin::from_profile(&account.profile);
+    let expected = account.profile.id.clone();
+    let (session, capes) = refresh_session(&app, &client, account, &expected).await?;
+    let appearance = skin::Appearance::new(&session.profile, capes);
+    if appearance.skin != saved_skin {
+        cache_profile_skins(&app, session.profile).await;
+    }
+    Ok(appearance)
 }
 
 #[tauri::command]
@@ -466,9 +486,14 @@ pub async fn change_account_skin(
         return Err("Minecraft 스킨을 적용한 계정을 확인하지 못했어요.".into());
     }
 
-    // The upload is already complete. Updating the cached profile must not require selecting it.
-    if with_store(&app, move |store| {
-        let mut saved = store.account(&account_id)?;
+    cache_profile_skins(&app, profile).await;
+    Ok(())
+}
+
+async fn cache_profile_skins(app: &AppHandle, profile: Profile) {
+    // Refresh the local preview without changing which account is selected.
+    if with_store(app, move |store| {
+        let mut saved = store.account(&profile.id)?;
         saved.profile.skins = profile.skins;
         store.write_credential(&saved)
     })
@@ -478,7 +503,16 @@ pub async fn change_account_skin(
         app.state::<crate::Launcher>()
             .log("Could not cache the updated Minecraft skin");
     }
-    Ok(())
+}
+
+async fn appearance_account(app: &AppHandle, account_id: &str) -> Result<SavedAccount> {
+    let account_id = compact_uuid(account_id)?;
+    let id = account_id.clone();
+    let account = with_store(app, move |store| store.account(&id)).await?;
+    if account.profile.id != account_id {
+        return Err("저장된 Minecraft 계정과 일치하지 않아요. 다시 로그인해 주세요.".into());
+    }
+    Ok(account)
 }
 
 async fn appearance_session(
@@ -486,13 +520,9 @@ async fn appearance_session(
     client: &Client,
     account_id: &str,
 ) -> Result<(GameSession, Vec<skin::ServiceCape>)> {
-    let account_id = compact_uuid(account_id)?;
-    let id = account_id.clone();
-    let account = with_store(app, move |store| store.account(&id)).await?;
-    if account.profile.id != account_id {
-        return Err("저장된 Minecraft 계정과 일치하지 않아요. 다시 로그인해 주세요.".into());
-    }
-    refresh_session(app, client, account, &account_id).await
+    let account = appearance_account(app, account_id).await?;
+    let expected = account.profile.id.clone();
+    refresh_session(app, client, account, &expected).await
 }
 
 async fn refresh_session(

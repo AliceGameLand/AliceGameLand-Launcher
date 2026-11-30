@@ -29,6 +29,7 @@ fn main() {
             "list_accounts",
             "select_account",
             "account_avatar",
+            "account_skin_preview",
             "account_appearance",
             "appearance_texture",
             "change_account_skin",

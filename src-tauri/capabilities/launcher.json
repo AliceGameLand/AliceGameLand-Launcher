@@ -32,6 +32,7 @@
     "allow-list-accounts",
     "allow-select-account",
     "allow-account-avatar",
+    "allow-account-skin-preview",
     "allow-account-appearance",
     "allow-appearance-texture",
     "allow-change-account-skin",

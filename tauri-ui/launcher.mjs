@@ -729,6 +729,10 @@ function settingsAccountRow(profile) {
     changeSkin.textContent = byId('skinChangeTitle').textContent
     changeSkin.setAttribute('aria-label', profile.name + ' ' + changeSkin.textContent)
     changeSkin.setAttribute('aria-haspopup', 'dialog')
+    const warmSkin = () => skinSettings.prefetch(profile.id)
+    changeSkin.addEventListener('pointerenter', warmSkin, { once: true })
+    changeSkin.addEventListener('focus', warmSkin, { once: true })
+    if (current) warmSkin()
     changeSkin.addEventListener('click', () => {
         if (accountActionInProgress) return
         skinSettings.open(profile, changeSkin, () => {

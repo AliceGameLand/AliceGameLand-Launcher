@@ -1,20 +1,22 @@
 use std::time::Duration;
 
 use base64::{engine::general_purpose::STANDARD, Engine};
-use reqwest::{Client, RequestBuilder, StatusCode};
+use reqwest::{Client, RequestBuilder, Response, StatusCode};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use super::{random_parameter, Profile, Result};
 
 const SKINS_URL: &str = "https://api.minecraftservices.com/minecraft/profile/skins";
 const CAPES_URL: &str = "https://api.minecraftservices.com/minecraft/profile/capes/active";
 const TEXTURES_URL: &str = "https://textures.minecraft.net/texture/";
+const PUBLIC_PROFILE_URL: &str = "https://sessionserver.mojang.com/session/minecraft/profile/";
 const PNG_HEADER: &[u8] = b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR";
 const MAX_FILE_BYTES: usize = 1024 * 1024;
 const INVALID_PNG: &str =
     "64×64 또는 64×32 크기의 PNG 스킨을 선택해 주세요. 최대 1MB까지 지원해요.";
 
-#[derive(Clone, Copy, Deserialize, Serialize)]
+#[derive(Clone, Copy, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Model {
     Classic,
@@ -33,12 +35,12 @@ pub(super) struct ServiceCape {
 
 #[derive(Serialize)]
 pub struct Appearance {
-    skin: Option<CurrentSkin>,
+    pub(super) skin: Option<CurrentSkin>,
     capes: Vec<Cape>,
 }
 
-#[derive(Serialize)]
-struct CurrentSkin {
+#[derive(Eq, PartialEq, Serialize)]
+pub struct CurrentSkin {
     texture: String,
     model: Model,
 }
@@ -51,19 +53,28 @@ struct Cape {
     active: bool,
 }
 
-impl Appearance {
-    pub(super) fn new(profile: &Profile, capes: Vec<ServiceCape>) -> Self {
-        let skin = profile.skins.iter().find_map(|skin| {
+impl CurrentSkin {
+    pub(super) fn from_profile(profile: &Profile) -> Option<Self> {
+        profile.skins.iter().find_map(|skin| {
             if skin.state != "ACTIVE" {
                 return None;
             }
-            let texture = texture_id(&skin.url)?.to_owned();
-            let model = match skin.variant.as_deref() {
-                Some(variant) if variant.eq_ignore_ascii_case("slim") => Model::Slim,
-                _ => Model::Classic,
-            };
-            Some(CurrentSkin { texture, model })
-        });
+            Self::from_url(&skin.url, skin.variant.as_deref())
+        })
+    }
+
+    fn from_url(url: &str, variant: Option<&str>) -> Option<Self> {
+        let texture = texture_id(url)?.to_owned();
+        let model = match variant {
+            Some(variant) if variant.eq_ignore_ascii_case("slim") => Model::Slim,
+            _ => Model::Classic,
+        };
+        Some(Self { texture, model })
+    }
+}
+
+impl Appearance {
+    pub(super) fn new(profile: &Profile, capes: Vec<ServiceCape>) -> Self {
         let capes = capes
             .into_iter()
             .map(|cape| Cape {
@@ -73,7 +84,10 @@ impl Appearance {
                 active: cape.state == "ACTIVE",
             })
             .collect();
-        Self { skin, capes }
+        Self {
+            skin: CurrentSkin::from_profile(profile),
+            capes,
+        }
     }
 }
 
@@ -88,12 +102,48 @@ pub(super) fn texture_id(url: &str) -> Option<&str> {
     valid_texture_id(id).then_some(id)
 }
 
+fn public_skin(profile: &Value, account_id: &str) -> Option<CurrentSkin> {
+    if profile["id"].as_str()? != account_id {
+        return None;
+    }
+    let property = profile["properties"]
+        .as_array()?
+        .iter()
+        .find(|item| item["name"] == "textures")?;
+    let payload = STANDARD.decode(property["value"].as_str()?).ok()?;
+    let textures: Value = serde_json::from_slice(&payload).ok()?;
+    let skin = &textures["textures"]["SKIN"];
+    CurrentSkin::from_url(skin["url"].as_str()?, skin["metadata"]["model"].as_str())
+}
+
+pub(super) async fn public_preview(
+    client: &Client,
+    account_id: &str,
+) -> Result<Option<CurrentSkin>> {
+    let message = "공개 Minecraft 스킨을 불러오지 못했어요.";
+    let response = client
+        .get(format!("{PUBLIC_PROFILE_URL}{account_id}"))
+        .timeout(Duration::from_secs(5))
+        .send()
+        .await
+        .map_err(|_| message)?;
+    match response.status() {
+        StatusCode::NOT_FOUND | StatusCode::NO_CONTENT => Ok(None),
+        StatusCode::OK => {
+            let bytes = limited_bytes(response, 64 * 1024, message).await?;
+            let profile = serde_json::from_slice(&bytes).map_err(|_| message)?;
+            Ok(public_skin(&profile, account_id))
+        }
+        _ => Err(message.into()),
+    }
+}
+
 pub(super) async fn fetch_texture(client: &Client, id: &str) -> Result<String> {
     if !valid_texture_id(id) {
         return Err("Minecraft 텍스처 주소가 올바르지 않아요.".into());
     }
     let message = "Minecraft 텍스처를 불러오지 못했어요.";
-    let mut response = client
+    let response = client
         .get(format!("{TEXTURES_URL}{id}"))
         .timeout(Duration::from_secs(12))
         .send()
@@ -102,13 +152,7 @@ pub(super) async fn fetch_texture(client: &Client, id: &str) -> Result<String> {
     if response.status() != StatusCode::OK {
         return Err(message.into());
     }
-    let mut png = Vec::new();
-    while let Some(chunk) = response.chunk().await.map_err(|_| message)? {
-        if png.len() + chunk.len() > MAX_FILE_BYTES {
-            return Err(message.into());
-        }
-        png.extend_from_slice(&chunk);
-    }
+    let png = limited_bytes(response, MAX_FILE_BYTES, message).await?;
     let Some((width, height)) = dimensions(&png) else {
         return Err(message.into());
     };
@@ -116,6 +160,17 @@ pub(super) async fn fetch_texture(client: &Client, id: &str) -> Result<String> {
         return Err(message.into());
     }
     Ok(STANDARD.encode(png))
+}
+
+async fn limited_bytes(mut response: Response, limit: usize, message: &str) -> Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(|_| message)? {
+        if bytes.len() + chunk.len() > limit {
+            return Err(message.into());
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    Ok(bytes)
 }
 
 fn dimensions(png: &[u8]) -> Option<(u32, u32)> {
@@ -242,6 +297,32 @@ pub(super) async fn upload(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_only_the_saved_accounts_public_skin_from_the_official_host() {
+        let account_id = "a".repeat(32);
+        let texture = "b".repeat(64);
+        let profile = |url: String| {
+            let data = serde_json::json!({
+                "textures": {
+                    "SKIN": { "url": url, "metadata": { "model": "slim" } },
+                    "CAPE": { "url": "https://example.com/ignored" }
+                }
+            });
+            serde_json::json!({
+                "id": account_id,
+                "properties": [{"name": "textures", "value": STANDARD.encode(data.to_string())}]
+            })
+        };
+        let official = profile(format!("http://textures.minecraft.net/texture/{texture}"));
+        let skin = public_skin(&official, &account_id).unwrap();
+        assert_eq!(skin.texture, texture);
+        assert!(matches!(skin.model, Model::Slim));
+        assert!(public_skin(&official, &"d".repeat(32)).is_none());
+
+        let foreign = profile(format!("https://example.com/texture/{texture}"));
+        assert!(public_skin(&foreign, &account_id).is_none());
+    }
 
     #[test]
     fn exposes_the_current_skin_and_owned_capes_without_credentials() {

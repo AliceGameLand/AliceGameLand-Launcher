@@ -733,6 +733,7 @@ fn main() {
             auth::list_accounts,
             auth::select_account,
             auth::account_avatar,
+            auth::account_skin_preview,
             auth::account_appearance,
             auth::appearance_texture,
             auth::change_account_skin,
