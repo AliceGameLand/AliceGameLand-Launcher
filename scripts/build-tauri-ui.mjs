@@ -61,6 +61,7 @@ for (const name of ['servericon.js', 'uiclick.js']) {
 }
 await cp(path.join(root, 'tauri-ui', 'launcher.mjs'), path.join(output, 'launcher.mjs'))
 await cp(path.join(root, 'tauri-ui', 'java-settings.mjs'), path.join(output, 'java-settings.mjs'))
+await cp(path.join(root, 'tauri-ui', 'skin-settings.mjs'), path.join(output, 'skin-settings.mjs'))
 await writeFile(path.join(output, 'index.html'), html)
 
 if (process.platform === 'win32') {

@@ -32,6 +32,7 @@
     "allow-list-accounts",
     "allow-select-account",
     "allow-account-avatar",
+    "allow-change-account-skin",
     "allow-microsoft-sign-in"
   ]
 }

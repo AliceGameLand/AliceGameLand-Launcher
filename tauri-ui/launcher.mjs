@@ -2,6 +2,7 @@
 import serverIcon from './assets/js/servericon.js.mjs'
 import uiClick from './assets/js/uiclick.js.mjs'
 import { createJavaSettings } from './java-settings.mjs'
+import { createSkinSettings } from './skin-settings.mjs'
 
 const byId = id => document.getElementById(id)
 const { core, window: windowApi } = window.__TAURI__
@@ -38,6 +39,9 @@ let selectedGameDirectory = null
 const javaSettings = createJavaSettings(document,
     current => core.invoke('choose_java_executable', { current }),
     (error, opener) => showError('Java 실행 파일을 선택하지 못했어요', error, opener)
+)
+const skinSettings = createSkinSettings(document, openDialog, (accountId, png, variant) =>
+    core.invoke('change_account_skin', { accountId, png: Array.from(png), variant })
 )
 const settingsTabs = [...document.querySelectorAll('.settingsNavItem')]
 const launcherSettings = byId('settingsTabLauncher')
@@ -108,7 +112,7 @@ async function showView(id) {
     }
 }
 
-function openDialog(panel, restoreFocus, cancel) {
+function openDialog(panel, restoreFocus, cancel, onDismiss) {
     for (const candidate of overlay.querySelectorAll('[role="dialog"]')) {
         candidate.style.display = candidate === panel ? 'block' : 'none'
     }
@@ -118,6 +122,7 @@ function openDialog(panel, restoreFocus, cancel) {
         overlay.style.display = 'none'
         main.inert = frameActions.inert = false
         document.removeEventListener('keydown', onKey, true)
+        onDismiss?.()
         restoreFocus?.focus()
     }
     function onKey(event) {
@@ -125,12 +130,13 @@ function openDialog(panel, restoreFocus, cancel) {
             event.preventDefault()
             if (!cancel.disabled) dismiss()
         } else if (event.key === 'Tab') {
-            const controls = [...panel.querySelectorAll('button:enabled, a[href], summary')].filter(control => control.getClientRects().length)
+            const controls = [...panel.querySelectorAll('button:enabled, input[type="radio"]:checked:enabled, a[href], summary')]
+                .filter(control => control.getClientRects().length)
             const index = controls.indexOf(document.activeElement)
             if (index === -1 || (event.shiftKey ? index === 0 : index === controls.length - 1)) {
                 event.preventDefault()
-                const target = event.shiftKey ? controls.at(-1) : controls[0]
-                target?.focus()
+                const target = (event.shiftKey ? controls.at(-1) : controls[0]) ?? panel
+                target.focus()
             }
         }
     }
@@ -138,7 +144,7 @@ function openDialog(panel, restoreFocus, cancel) {
     document.addEventListener('keydown', onKey, true)
     main.inert = frameActions.inert = true
     overlay.style.display = 'grid'
-    const focus = panel.querySelector('[aria-pressed="true"]') ?? cancel
+    const focus = panel.querySelector('[data-dialog-focus]') ?? panel.querySelector('[aria-pressed="true"]') ?? cancel
     focus.focus()
     return dismiss
 }
@@ -625,18 +631,21 @@ function accountImage(profile, size) {
     const fallback = 'assets/images/icons/profile.svg'
     image.src = fallback
     image.addEventListener('error', () => { image.src = fallback }, { once: true })
+    loadAccountAvatar(image, profile.id)
+    return image
+}
 
-    let request = avatarRequests.get(profile.id)
+function loadAccountAvatar(image, accountId) {
+    let request = avatarRequests.get(accountId)
     if (!request) {
-        request = core.invoke('account_avatar', { accountId: profile.id })
-        avatarRequests.set(profile.id, request)
+        request = core.invoke('account_avatar', { accountId })
+        avatarRequests.set(accountId, request)
     }
     void request.then(url => {
-        image.src = url
+        if (avatarRequests.get(accountId) === request) image.src = url
     }, () => {
-        if (avatarRequests.get(profile.id) === request) avatarRequests.delete(profile.id)
+        if (avatarRequests.get(accountId) === request) avatarRequests.delete(accountId)
     })
-    return image
 }
 
 function setActiveProfile(profile) {
@@ -716,6 +725,24 @@ function settingsAccountRow(profile) {
     select.setAttribute('aria-label', profile.name + ' ' + select.textContent)
     select.addEventListener('click', () => selectSavedAccount(profile, select))
 
+    const changeSkin = document.createElement('button')
+    changeSkin.type = 'button'
+    changeSkin.className = 'settingsAuthAccountSkin'
+    changeSkin.textContent = byId('skinChangeTitle').textContent
+    changeSkin.setAttribute('aria-label', profile.name + ' ' + changeSkin.textContent)
+    changeSkin.setAttribute('aria-haspopup', 'dialog')
+    changeSkin.addEventListener('click', () => {
+        if (accountActionInProgress) return
+        skinSettings.open(profile, changeSkin, () => {
+            avatarRequests.delete(profile.id)
+            loadAccountAvatar(image, profile.id)
+            if (activeProfile?.id === profile.id) {
+                const frameAvatar = byId('avatarContainer').querySelector('img')
+                if (frameAvatar) loadAccountAvatar(frameAvatar, profile.id)
+            }
+        })
+    })
+
     const signOut = document.createElement('button')
     signOut.type = 'button'
     signOut.className = 'settingsAuthAccountLogOut'
@@ -724,7 +751,7 @@ function settingsAccountRow(profile) {
     signOut.addEventListener('click', () => accountAction(
         signOut, 'microsoft_sign_out', { accountId: profile.id }, '로그아웃하지 못했어요'
     ))
-    actions.append(select, signOut)
+    actions.append(select, changeSkin, signOut)
     body.append(details, actions)
     row.append(portrait, body)
     return row

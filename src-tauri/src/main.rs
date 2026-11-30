@@ -733,6 +733,7 @@ fn main() {
             auth::list_accounts,
             auth::select_account,
             auth::account_avatar,
+            auth::change_account_skin,
             auth::microsoft_sign_in
         ])
         .build(context)

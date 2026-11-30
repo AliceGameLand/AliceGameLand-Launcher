@@ -21,6 +21,8 @@ SETTINGS: Seven labeled line icons, one selected navigation surface and a divide
 
 ASSETS: Keep the existing garden, mascot and bundled fonts. This refinement adds no raster asset or library; navigation symbols are small source-authored SVG geometry.
 
+ACCOUNT SKIN: Each Tauri account row opens the ivory dialog for that account. Place the pixel preview beside PNG selection and arm options, with the blue Apply action below. Keep validation and upload feedback in the dialog, and return focus to the account row on close.
+
 FORM: User-selected garden guidebook. Code-led Operate surface.
 
 FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance

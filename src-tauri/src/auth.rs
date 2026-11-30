@@ -15,6 +15,7 @@ use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tokio::sync::oneshot;
 
 mod accounts;
+mod skin;
 
 use accounts::{compact_uuid, with_store, Account, AccountStore};
 
@@ -401,13 +402,62 @@ pub async fn game_session(app: &AppHandle, expected_profile: &str) -> Result<Gam
     let _login = LOGIN
         .try_lock()
         .map_err(|_| "이미 Microsoft 로그인이 진행 중이에요.")?;
-    let mut account = with_store(app, AccountStore::selected).await?
+    let account = with_store(app, AccountStore::selected).await?
         .ok_or("Microsoft 계정에 로그인해 주세요.")?;
     if account.profile.id != expected_profile {
         return Err("선택된 계정이 바뀌었어요. 다시 실행해 주세요.".into());
     }
-    let client_id = client_id()?;
     let client = login_client()?;
+    refresh_session(app, &client, account, expected_profile).await
+}
+
+#[tauri::command]
+pub async fn change_account_skin(
+    app: AppHandle,
+    account_id: String,
+    png: Vec<u8>,
+    variant: skin::Model,
+) -> Result<()> {
+    skin::validate(&png, variant)?;
+    let _login = LOGIN
+        .try_lock()
+        .map_err(|_| "Microsoft 계정을 확인 중이에요. 잠시 후 다시 시도해 주세요.")?;
+    let account_id = compact_uuid(&account_id)?;
+    let id = account_id.clone();
+    let account = with_store(&app, move |store| store.account(&id)).await?;
+    if account.profile.id != account_id {
+        return Err("저장된 Minecraft 계정과 일치하지 않아요. 다시 로그인해 주세요.".into());
+    }
+
+    let client = login_client()?;
+    let session = refresh_session(&app, &client, account, &account_id).await?;
+    let profile = skin::upload(&client, &session.access_token, png, variant).await?;
+    if compact_uuid(&profile.id)? != account_id {
+        return Err("Minecraft 스킨을 적용한 계정을 확인하지 못했어요.".into());
+    }
+
+    // The upload is already complete. Updating the cached profile must not require selecting it.
+    if with_store(&app, move |store| {
+        let mut saved = store.account(&account_id)?;
+        saved.profile.skins = profile.skins;
+        store.write_credential(&saved)
+    })
+    .await
+    .is_err()
+    {
+        app.state::<crate::Launcher>()
+            .log("Could not cache the updated Minecraft skin");
+    }
+    Ok(())
+}
+
+async fn refresh_session(
+    app: &AppHandle,
+    client: &Client,
+    mut account: SavedAccount,
+    expected_profile: &str,
+) -> Result<GameSession> {
+    let client_id = client_id()?;
     let microsoft: MicrosoftToken = read_response(
         client.post(TOKEN_ENDPOINT).form(&[
             ("grant_type", "refresh_token"),
@@ -422,7 +472,7 @@ pub async fn game_session(app: &AppHandle, expected_profile: &str) -> Result<Gam
     // Keep the replacement even if Xbox or Minecraft is temporarily unavailable.
     account.refresh_token = microsoft.refresh_token;
     with_store(app, move |store| store.write_credential(&account)).await?;
-    let session = exchange(&client, client_id, &microsoft.access_token).await?;
+    let session = exchange(client, client_id, &microsoft.access_token).await?;
     if compact_uuid(&session.profile.id)? != expected_profile {
         return Err("저장된 Minecraft 계정과 일치하지 않아요. 다시 로그인해 주세요.".into());
     }

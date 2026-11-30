@@ -52,5 +52,50 @@
             <button id="launchFailureRetry" type="button" class="primary-button overlayKeybindEnter"><%= lang('overlay.launchFailureRetry') %></button>
         </div>
     </div>
+    <% if (typeof tauriRelease !== 'undefined') { %>
+    <div id="skinChangeContent" role="dialog" aria-modal="true" aria-labelledby="skinChangeTitle"
+        aria-describedby="skinChangeAccount" tabindex="-1" style="display: none;"
+        data-invalid-file="<%= lang('skin.invalidFile') %>"
+        data-read-error="<%= lang('skin.readError') %>"
+        data-applying="<%= lang('skin.applying') %>"
+        data-success="<%= lang('skin.success') %>"
+        data-unavailable="<%= lang('skin.unavailable') %>">
+        <h2 id="skinChangeTitle"><%= lang('skin.title') %></h2>
+        <p id="skinChangeAccount"><%= lang('skin.account') %> <strong id="skinChangeAccountName"></strong></p>
+        <form id="skinChangeForm">
+            <div class="skin-change-layout">
+                <div class="skin-change-preview">
+                    <span id="skinPreviewEmpty"><%= lang('skin.preview') %></span>
+                    <canvas id="skinPreview" width="16" height="32" role="img"
+                        aria-label="<%= lang('skin.preview') %>" hidden></canvas>
+                </div>
+                <div class="skin-change-controls">
+                    <div>
+                        <div class="skin-change-file">
+                            <button id="skinPickFile" class="quiet-button" type="button" data-dialog-focus
+                                aria-describedby="skinFileHint skinFilename"><%= lang('skin.chooseFile') %></button>
+                            <span id="skinFilename" aria-live="polite"></span>
+                            <input id="skinFile" type="file" accept=".png,image/png" hidden>
+                        </div>
+                        <p id="skinFileHint"><%= lang('skin.fileHint') %></p>
+                    </div>
+                    <fieldset id="skinModels" aria-describedby="skinLegacyNote">
+                        <legend><%= lang('skin.model') %></legend>
+                        <div class="skin-model-options">
+                            <label><input type="radio" name="skinModel" value="classic" checked> <%= lang('skin.classic') %></label>
+                            <label><input id="skinSlim" type="radio" name="skinModel" value="slim"> <%= lang('skin.slim') %></label>
+                        </div>
+                        <p id="skinLegacyNote" hidden><%= lang('skin.legacyNote') %></p>
+                    </fieldset>
+                </div>
+            </div>
+            <p id="skinChangeStatus" role="status"></p>
+            <div class="skin-change-actions">
+                <button id="skinChangeClose" class="quiet-button" type="button"><%= lang('skin.close') %></button>
+                <button id="skinChangeApply" class="primary-button" type="button" disabled><%= lang('skin.apply') %></button>
+            </div>
+        </form>
+    </div>
+    <% } %>
     <script src="./assets/js/scripts/overlay.js"></script>
 </div>

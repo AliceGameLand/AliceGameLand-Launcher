@@ -29,6 +29,7 @@ fn main() {
             "list_accounts",
             "select_account",
             "account_avatar",
+            "change_account_skin",
             "microsoft_sign_in",
             "wizard_info",
             "wizard_folder",
