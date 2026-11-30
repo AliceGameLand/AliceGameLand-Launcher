@@ -56,45 +56,89 @@
     <div id="skinChangeContent" role="dialog" aria-modal="true" aria-labelledby="skinChangeTitle"
         aria-describedby="skinChangeAccount" tabindex="-1" style="display: none;"
         data-invalid-file="<%= lang('skin.invalidFile') %>"
-        data-read-error="<%= lang('skin.readError') %>"
         data-applying="<%= lang('skin.applying') %>"
         data-success="<%= lang('skin.success') %>"
-        data-unavailable="<%= lang('skin.unavailable') %>">
-        <h2 id="skinChangeTitle"><%= lang('skin.title') %></h2>
-        <p id="skinChangeAccount"><%= lang('skin.account') %> <strong id="skinChangeAccountName"></strong></p>
-        <form id="skinChangeForm">
-            <div class="skin-change-layout">
-                <div class="skin-change-preview">
-                    <span id="skinPreviewEmpty"><%= lang('skin.preview') %></span>
-                    <canvas id="skinPreview" width="16" height="32" role="img"
-                        aria-label="<%= lang('skin.preview') %>" hidden></canvas>
-                </div>
-                <div class="skin-change-controls">
-                    <div>
-                        <div class="skin-change-file">
-                            <button id="skinPickFile" class="quiet-button" type="button" data-dialog-focus
-                                aria-describedby="skinFileHint skinFilename"><%= lang('skin.chooseFile') %></button>
-                            <span id="skinFilename" aria-live="polite"></span>
+        data-unavailable="<%= lang('skin.unavailable') %>"
+        data-current-skin="<%= lang('skin.currentSkin') %>"
+        data-default-skin="<%= lang('skin.defaultSkin') %>"
+        data-loading="<%= lang('skin.loading') %>"
+        data-profile-error="<%= lang('skin.profileError') %>"
+        data-texture-error="<%= lang('skin.textureError') %>"
+        data-library-error="<%= lang('skin.libraryError') %>"
+        data-library-saved="<%= lang('skin.librarySaved') %>"
+        data-no-cape="<%= lang('skin.noCape') %>"
+        data-unnamed-cape="<%= lang('skin.unnamedCape') %>"
+        data-equipped="<%= lang('skin.equipped') %>"
+        data-no-owned-capes="<%= lang('skin.noOwnedCapes') %>"
+        data-cape-preview-error="<%= lang('skin.capePreviewError') %>"
+        data-applying-cape="<%= lang('skin.applyingCape') %>"
+        data-cape-success="<%= lang('skin.capeSuccess') %>">
+        <div class="skin-dialog-content">
+            <header class="skin-dialog-heading">
+                <h2 id="skinChangeTitle"><%= lang('skin.title') %></h2>
+                <p id="skinChangeAccount"><%= lang('skin.account') %> <strong id="skinChangeAccountName"></strong></p>
+            </header>
+            <form id="skinChangeForm">
+                <div class="skin-change-layout">
+                    <section class="skin-preview-column" aria-label="<%= lang('skin.preview') %>">
+                        <div id="skinPreview" class="skin-change-preview" tabindex="0" data-dialog-focus
+                            role="group" aria-label="<%= lang('skin.preview') %>" aria-describedby="skinRotateHint">
+                            <div id="skinPreviewFigure" aria-hidden="true"></div>
+                            <span id="skinPreviewState"></span>
+                        </div>
+                        <div class="skin-view-controls">
+                            <p id="skinRotateHint"><%= lang('skin.rotateHint') %></p>
+                            <button id="skinResetView" class="quiet-button" type="button"><%= lang('skin.resetView') %></button>
+                        </div>
+                        <fieldset id="skinModels" aria-describedby="skinLegacyNote">
+                            <legend><%= lang('skin.model') %></legend>
+                            <div class="skin-model-options">
+                                <label><input type="radio" name="skinModel" value="classic" checked> <%= lang('skin.classic') %></label>
+                                <label><input id="skinSlim" type="radio" name="skinModel" value="slim"> <%= lang('skin.slim') %></label>
+                            </div>
+                            <p id="skinLegacyNote" hidden><%= lang('skin.legacyNote') %></p>
+                        </fieldset>
+                    </section>
+                    <section class="skin-library" aria-labelledby="skinLibraryTitle">
+                        <div class="skin-library-header">
+                            <h3 id="skinLibraryTitle"><%= lang('skin.library') %></h3>
+                            <button id="skinPickFile" class="quiet-button" type="button"
+                                aria-describedby="skinFileHint"><%= lang('skin.chooseFile') %></button>
                             <input id="skinFile" type="file" accept=".png,image/png" hidden>
                         </div>
                         <p id="skinFileHint"><%= lang('skin.fileHint') %></p>
-                    </div>
-                    <fieldset id="skinModels" aria-describedby="skinLegacyNote">
-                        <legend><%= lang('skin.model') %></legend>
-                        <div class="skin-model-options">
-                            <label><input type="radio" name="skinModel" value="classic" checked> <%= lang('skin.classic') %></label>
-                            <label><input id="skinSlim" type="radio" name="skinModel" value="slim"> <%= lang('skin.slim') %></label>
+                        <div class="skin-profile-feedback">
+                            <p id="skinProfileStatus" class="skin-status" role="status"></p>
+                            <button id="skinReloadAppearance" class="quiet-button" type="button" hidden><%= lang('skin.reload') %></button>
                         </div>
-                        <p id="skinLegacyNote" hidden><%= lang('skin.legacyNote') %></p>
-                    </fieldset>
+                        <div id="skinLibraryGrid" class="skin-library-grid"></div>
+                        <p id="skinLibraryEmpty" hidden><%= lang('skin.emptyLibrary') %></p>
+                        <div class="skin-library-actions">
+                            <button id="skinRememberCurrent" class="quiet-button" type="button" hidden><%= lang('skin.rememberCurrent') %></button>
+                            <button id="skinRemoveSaved" class="quiet-button" type="button" hidden><%= lang('skin.removeSaved') %></button>
+                        </div>
+                        <p id="skinLibraryStatus" class="skin-status" role="status"></p>
+                    </section>
                 </div>
-            </div>
-            <p id="skinChangeStatus" role="status"></p>
-            <div class="skin-change-actions">
-                <button id="skinChangeClose" class="quiet-button" type="button"><%= lang('skin.close') %></button>
-                <button id="skinChangeApply" class="primary-button" type="button" disabled><%= lang('skin.apply') %></button>
-            </div>
-        </form>
+                <div class="skin-dialog-footer">
+                    <div class="skin-cape-controls">
+                        <label for="skinCapeSelect"><%= lang('skin.cape') %></label>
+                        <div class="skin-cape-picker">
+                            <select id="skinCapeSelect" disabled></select>
+                            <button id="skinCapeApply" class="quiet-button" type="button" disabled><%= lang('skin.applyCape') %></button>
+                        </div>
+                        <p id="skinCapeStatus" class="skin-status" role="status"></p>
+                    </div>
+                    <div class="skin-footer-actions">
+                        <div class="skin-change-actions">
+                            <button id="skinChangeClose" class="quiet-button" type="button"><%= lang('skin.close') %></button>
+                            <button id="skinChangeApply" class="primary-button" type="button" disabled><%= lang('skin.apply') %></button>
+                        </div>
+                        <p id="skinChangeStatus" class="skin-status" role="status"></p>
+                    </div>
+                </div>
+            </form>
+        </div>
     </div>
     <% } %>
     <script src="./assets/js/scripts/overlay.js"></script>

@@ -32,7 +32,10 @@
     "allow-list-accounts",
     "allow-select-account",
     "allow-account-avatar",
+    "allow-account-appearance",
+    "allow-appearance-texture",
     "allow-change-account-skin",
+    "allow-change-account-cape",
     "allow-microsoft-sign-in"
   ]
 }

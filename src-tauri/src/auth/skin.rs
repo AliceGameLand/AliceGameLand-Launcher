@@ -1,31 +1,184 @@
-use reqwest::{Client, StatusCode};
-use serde::Deserialize;
+use std::time::Duration;
+
+use base64::{engine::general_purpose::STANDARD, Engine};
+use reqwest::{Client, RequestBuilder, StatusCode};
+use serde::{Deserialize, Serialize};
 
 use super::{random_parameter, Profile, Result};
 
 const SKINS_URL: &str = "https://api.minecraftservices.com/minecraft/profile/skins";
+const CAPES_URL: &str = "https://api.minecraftservices.com/minecraft/profile/capes/active";
+const TEXTURES_URL: &str = "https://textures.minecraft.net/texture/";
 const PNG_HEADER: &[u8] = b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR";
 const MAX_FILE_BYTES: usize = 1024 * 1024;
 const INVALID_PNG: &str =
     "64×64 또는 64×32 크기의 PNG 스킨을 선택해 주세요. 최대 1MB까지 지원해요.";
 
-#[derive(Clone, Copy, Deserialize)]
+#[derive(Clone, Copy, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Model {
     Classic,
     Slim,
 }
 
-pub(super) fn validate(png: &[u8], model: Model) -> Result<()> {
-    if !(33..=MAX_FILE_BYTES).contains(&png.len()) || !png.starts_with(PNG_HEADER) {
-        return Err(INVALID_PNG.into());
+#[derive(Deserialize)]
+pub(super) struct ServiceCape {
+    id: String,
+    state: String,
+    #[serde(default)]
+    alias: String,
+    #[serde(default)]
+    url: String,
+}
+
+#[derive(Serialize)]
+pub struct Appearance {
+    skin: Option<CurrentSkin>,
+    capes: Vec<Cape>,
+}
+
+#[derive(Serialize)]
+struct CurrentSkin {
+    texture: String,
+    model: Model,
+}
+
+#[derive(Serialize)]
+struct Cape {
+    id: String,
+    name: String,
+    texture: Option<String>,
+    active: bool,
+}
+
+impl Appearance {
+    pub(super) fn new(profile: &Profile, capes: Vec<ServiceCape>) -> Self {
+        let skin = profile.skins.iter().find_map(|skin| {
+            if skin.state != "ACTIVE" {
+                return None;
+            }
+            let texture = texture_id(&skin.url)?.to_owned();
+            let model = match skin.variant.as_deref() {
+                Some(variant) if variant.eq_ignore_ascii_case("slim") => Model::Slim,
+                _ => Model::Classic,
+            };
+            Some(CurrentSkin { texture, model })
+        });
+        let capes = capes
+            .into_iter()
+            .map(|cape| Cape {
+                id: cape.id,
+                name: cape.alias.replace('_', " "),
+                texture: texture_id(&cape.url).map(str::to_owned),
+                active: cape.state == "ACTIVE",
+            })
+            .collect();
+        Self { skin, capes }
+    }
+}
+
+fn valid_texture_id(id: &str) -> bool {
+    (32..=64).contains(&id.len()) && id.bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
+pub(super) fn texture_id(url: &str) -> Option<&str> {
+    let id = url
+        .strip_prefix(TEXTURES_URL)
+        .or_else(|| url.strip_prefix("http://textures.minecraft.net/texture/"))?;
+    valid_texture_id(id).then_some(id)
+}
+
+pub(super) async fn fetch_texture(client: &Client, id: &str) -> Result<String> {
+    if !valid_texture_id(id) {
+        return Err("Minecraft 텍스처 주소가 올바르지 않아요.".into());
+    }
+    let message = "Minecraft 텍스처를 불러오지 못했어요.";
+    let mut response = client
+        .get(format!("{TEXTURES_URL}{id}"))
+        .timeout(Duration::from_secs(12))
+        .send()
+        .await
+        .map_err(|_| message)?;
+    if response.status() != StatusCode::OK {
+        return Err(message.into());
+    }
+    let mut png = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(|_| message)? {
+        if png.len() + chunk.len() > MAX_FILE_BYTES {
+            return Err(message.into());
+        }
+        png.extend_from_slice(&chunk);
+    }
+    let Some((width, height)) = dimensions(&png) else {
+        return Err(message.into());
+    };
+    if !(1..=512).contains(&width) || !(1..=512).contains(&height) {
+        return Err(message.into());
+    }
+    Ok(STANDARD.encode(png))
+}
+
+fn dimensions(png: &[u8]) -> Option<(u32, u32)> {
+    if png.len() < 33 || !png.starts_with(PNG_HEADER) {
+        return None;
     }
     let width = u32::from_be_bytes(png[16..20].try_into().unwrap());
     let height = u32::from_be_bytes(png[20..24].try_into().unwrap());
+    Some((width, height))
+}
+
+pub(super) fn validate(png: &[u8], model: Model) -> Result<()> {
+    if png.len() > MAX_FILE_BYTES {
+        return Err(INVALID_PNG.into());
+    }
+    let (width, height) = dimensions(png).ok_or(INVALID_PNG)?;
     match (width, height, model) {
         (64, 64, _) | (64, 32, Model::Classic) => Ok(()),
         (64, 32, Model::Slim) => Err("64×32 스킨은 기본형 팔을 사용해요.".into()),
         _ => Err(INVALID_PNG.into()),
+    }
+}
+
+pub(super) fn owned_cape<'a>(
+    capes: &'a [ServiceCape],
+    selected: Option<&str>,
+) -> Result<Option<&'a str>> {
+    let Some(id) = selected else { return Ok(None) };
+    capes
+        .iter()
+        .find(|cape| cape.id == id)
+        .map(|cape| Some(cape.id.as_str()))
+        .ok_or_else(|| "이 계정에서 보유한 망토를 선택해 주세요.".into())
+}
+
+fn cape_request(client: &Client, access_token: &str, cape_id: Option<&str>) -> RequestBuilder {
+    let request = match cape_id {
+        Some(id) => client
+            .put(CAPES_URL)
+            .json(&serde_json::json!({ "capeId": id })),
+        None => client.delete(CAPES_URL),
+    };
+    request.bearer_auth(access_token)
+}
+
+pub(super) async fn change_cape(
+    client: &Client,
+    access_token: &str,
+    cape_id: Option<&str>,
+) -> Result<()> {
+    let status = cape_request(client, access_token, cape_id)
+        .send()
+        .await
+        .map_err(|_| "망토 적용을 확인하지 못했어요. 인터넷 연결을 확인해 주세요.")?
+        .status();
+    match status {
+        status if status.is_success() => Ok(()),
+        StatusCode::UNAUTHORIZED => Err("이 Microsoft 계정으로 다시 로그인해 주세요.".into()),
+        StatusCode::TOO_MANY_REQUESTS => Err("요청이 많아요. 잠시 후 다시 시도해 주세요.".into()),
+        _ => Err(format!(
+            "망토를 적용하지 못했어요. (HTTP {})",
+            status.as_u16()
+        )),
     }
 }
 
@@ -89,6 +242,55 @@ pub(super) async fn upload(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn exposes_the_current_skin_and_owned_capes_without_credentials() {
+        let texture = "a".repeat(64);
+        let url = format!("http://textures.minecraft.net/texture/{texture}");
+        let service: super::super::ServiceProfile = serde_json::from_value(serde_json::json!({
+            "id": "a".repeat(32), "name": "Fixture",
+            "skins": [{"state": "ACTIVE", "variant": "SLIM", "url": url}],
+            "capes": [
+                {"id": "owned", "state": "ACTIVE", "alias": "Fixture_Cape", "url": url},
+                {"id": "other", "state": "INACTIVE", "url": "https://example.com/texture"}
+            ]
+        }))
+        .unwrap();
+        assert_eq!(
+            owned_cape(&service.capes, Some("owned")).unwrap(),
+            Some("owned")
+        );
+        assert_eq!(owned_cape(&service.capes, None).unwrap(), None);
+        assert!(owned_cape(&service.capes, Some("missing")).is_err());
+        let result =
+            serde_json::to_value(Appearance::new(&service.profile, service.capes)).unwrap();
+        assert_eq!(
+            result["skin"],
+            serde_json::json!({"texture": texture, "model": "slim"})
+        );
+        assert_eq!(result["capes"][0]["name"], "Fixture Cape");
+        assert_eq!(result["capes"][0]["active"], true);
+        assert!(result["capes"][1]["texture"].is_null());
+        assert!(texture_id(&format!("{url}?invalid")).is_none());
+    }
+
+    #[test]
+    fn uses_put_for_an_owned_cape_and_delete_to_hide_it() {
+        let client = Client::new();
+        let equip = cape_request(&client, "fixture", Some("owned"))
+            .build()
+            .unwrap();
+        let hide = cape_request(&client, "fixture", None).build().unwrap();
+        assert_eq!(equip.method(), reqwest::Method::PUT);
+        assert_eq!(equip.url().as_str(), CAPES_URL);
+        assert_eq!(
+            equip.body().unwrap().as_bytes().unwrap(),
+            br#"{"capeId":"owned"}"#
+        );
+        assert_eq!(hide.method(), reqwest::Method::DELETE);
+        assert_eq!(hide.url().as_str(), CAPES_URL);
+        assert!(hide.body().is_none());
+    }
 
     #[test]
     fn accepts_java_skin_dimensions_and_limits_legacy_to_classic() {

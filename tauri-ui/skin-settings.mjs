@@ -1,171 +1,403 @@
 /* global createImageBitmap */
-const maxPngBytes = 1024 * 1024
-const pngHeader = [137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82]
+import { createSkinPreview, decodeSkin, drawThumbnail } from './skin-preview.mjs'
+import { skinLibrary } from './skin-library.mjs'
 
-function pngHeight(bytes) {
-    if (bytes.length < 33 || !pngHeader.every((byte, index) => bytes[index] === byte)) return 0
-    const header = new DataView(bytes.buffer)
-    const height = header.getUint32(20)
-    return header.getUint32(16) === 64 && (height === 32 || height === 64) ? height : 0
+function announce(element, message = '', kind = '') {
+    element.textContent = message
+    element.dataset.kind = kind
 }
 
-function drawPreview(canvas, image, model) {
-    const context = canvas.getContext('2d')
-    context.clearRect(0, 0, canvas.width, canvas.height)
-    const arm = model === 'slim' ? 3 : 4
-    const draw = (x, y, width, height, left, top) => context.drawImage(image, x, y, width, height, left, top, width, height)
-    draw(8, 8, 8, 8, 4, 0)
-    draw(40, 8, 8, 8, 4, 0)
-    draw(20, 20, 8, 12, 4, 8)
-    draw(44, 20, arm, 12, 4 - arm, 8)
-    draw(4, 20, 4, 12, 4, 20)
-
-    if (image.height === 32) {
-        // Legacy skins mirror the same limb textures on the other side.
-        context.save()
-        context.translate(canvas.width, 0)
-        context.scale(-1, 1)
-        draw(44, 20, arm, 12, 4 - arm, 8)
-        draw(4, 20, 4, 12, 4, 20)
-        context.restore()
-    } else {
-        draw(36, 52, arm, 12, 12, 8)
-        draw(20, 52, 4, 12, 8, 20)
-        draw(20, 36, 8, 12, 4, 8)
-        draw(44, 36, arm, 12, 4 - arm, 8)
-        draw(52, 52, arm, 12, 12, 8)
-        draw(4, 36, 4, 12, 4, 20)
-        draw(4, 52, 4, 12, 8, 20)
-    }
-}
-
-export function createSkinSettings(document, openDialog, upload) {
+export function createSkinSettings(document, openDialog, invoke) {
     const byId = id => document.getElementById(id)
     const panel = byId('skinChangeContent')
+    const copy = panel.dataset
     const form = byId('skinChangeForm')
     const model = form.elements.skinModel
-    const preview = byId('skinPreview')
-    const previewEmpty = byId('skinPreviewEmpty')
-    const file = byId('skinFile')
-    const filename = byId('skinFilename')
-    const pick = byId('skinPickFile')
     const models = byId('skinModels')
     const slim = byId('skinSlim')
-    const legacyNote = byId('skinLegacyNote')
+    const stage = byId('skinPreview')
+    const preview = createSkinPreview(stage, byId('skinPreviewFigure'))
+    const previewState = byId('skinPreviewState')
+    const reset = byId('skinResetView')
+    const gallery = byId('skinLibraryGrid')
+    const emptyLibrary = byId('skinLibraryEmpty')
+    const file = byId('skinFile')
+    const pick = byId('skinPickFile')
+    const remember = byId('skinRememberCurrent')
+    const remove = byId('skinRemoveSaved')
     const close = byId('skinChangeClose')
     const apply = byId('skinChangeApply')
-    const status = byId('skinChangeStatus')
+    const skinStatus = byId('skinChangeStatus')
+    const libraryStatus = byId('skinLibraryStatus')
+    const profileStatus = byId('skinProfileStatus')
+    const retry = byId('skinReloadAppearance')
+    const capes = byId('skinCapeSelect')
+    const applyCape = byId('skinCapeApply')
+    const capeStatus = byId('skinCapeStatus')
     let editor
 
-    function showStatus(text = '', kind = '') {
-        status.textContent = text
-        status.dataset.kind = kind
+    function updateControls(state) {
+        const { selected, current, busy, loadingProfile } = state
+        const image = selected.image
+        const alreadyApplied = selected.blob === current.blob && model.value === current.model
+        const legacy = image?.height === 32
+        const storeReady = !state.loadingLibrary
+        const canView = selected.ready
+
+        for (const button of state.cards.values()) button.disabled = busy
+        close.disabled = busy
+        pick.disabled = busy || !storeReady
+        models.disabled = busy || !image
+        slim.disabled = legacy
+        byId('skinLegacyNote').hidden = !legacy
+        reset.disabled = !canView
+        apply.disabled = busy || !image || alreadyApplied || loadingProfile
+        remember.hidden = selected !== current || !current.image || state.remembered === current.blob
+        remember.disabled = busy || !storeReady
+        remove.hidden = selected.id == null || selected === current
+        remove.disabled = busy
+        capes.disabled = busy || !state.appearance || !state.appearance.capes.length
+        applyCape.disabled = capes.disabled || capes.value === state.activeCape
+        retry.disabled = loadingProfile || busy
     }
 
-    function updateControls() {
-        const { draft, applying } = editor
-        pick.disabled = models.disabled = close.disabled = applying
-        apply.disabled = applying || !draft?.image || draft.appliedModel === model.value
+    function renderPreview(state) {
+        const selected = state.selected
+        if (selected.ready) preview.render(selected.image, model.value, state.capeImage)
+        else preview.clear()
+        previewState.textContent = selected.ready
+            ? (selected.image ? '' : copy.defaultSkin)
+            : (selected.failed ? copy.textureError : '')
+        previewState.hidden = !previewState.textContent
     }
 
-    function resetPreview(name = '') {
-        filename.textContent = filename.title = name
-        preview.hidden = legacyNote.hidden = true
-        previewEmpty.hidden = false
-        slim.disabled = false
-        showStatus()
-        updateControls()
+    function choose(state, entry) {
+        state.selected = entry
+        model.value = entry.image?.height === 32 ? 'classic' : entry.model
+        for (const [item, button] of state.cards) {
+            button.setAttribute('aria-pressed', String(entry === item))
+        }
+        renderPreview(state)
+        updateControls(state)
+    }
+
+    function drawCard(state, entry) {
+        const canvas = state.cards.get(entry)?.querySelector('canvas')
+        if (canvas) drawThumbnail(canvas, entry.image, entry.model)
+    }
+
+    function renderGallery(state) {
+        const focused = [...state.cards].find(([, button]) => button === document.activeElement)?.[0]
+        state.cards.clear()
+        const items = [state.current, ...[...state.saved.values()].reverse()]
+        if (state.temporary) items.push(state.temporary)
+        const buttons = items.map(entry => {
+            const button = document.createElement('button')
+            button.type = 'button'
+            button.className = 'skin-library-item'
+            button.setAttribute('aria-pressed', String(entry === state.selected))
+            button.title = entry.name
+            const canvas = document.createElement('canvas')
+            canvas.width = 16
+            canvas.height = 32
+            canvas.setAttribute('aria-hidden', 'true')
+            const label = document.createElement('span')
+            label.textContent = entry.name
+            button.append(canvas, label)
+            button.addEventListener('click', () => {
+                announce(skinStatus)
+                choose(state, entry)
+            })
+            state.cards.set(entry, button)
+            drawCard(state, entry)
+            return button
+        })
+        gallery.replaceChildren(...buttons)
+        emptyLibrary.hidden = state.loadingLibrary || state.saved.size > 0
+        state.cards.get(focused)?.focus({ preventScroll: true })
+        updateControls(state)
+    }
+
+    async function readImage(state, entry) {
+        const image = await decodeSkin(entry.blob).catch(() => null)
+        if (editor !== state) {
+            image?.close()
+            return false
+        }
+        entry.image = image
+        entry.ready = Boolean(image)
+        entry.failed = !image
+        if (image) state.images.add(image)
+        if (image?.height === 32) entry.model = 'classic'
+        return Boolean(image)
+    }
+
+    function textureBlob(state, texture) {
+        let request = state.textures.get(texture)
+        if (!request) {
+            request = invoke('appearance_texture', { texture }).then(encoded => {
+                const bytes = Uint8Array.from(atob(encoded), char => char.charCodeAt(0))
+                return new Blob([bytes], { type: 'image/png' })
+            }).catch(error => {
+                state.textures.delete(texture)
+                throw error
+            })
+            state.textures.set(texture, request)
+        }
+        return request
+    }
+
+    function renderCapes(state) {
+        const entries = [{ id: '', name: copy.noCape }, ...(state.appearance?.capes ?? [])]
+        capes.replaceChildren(...entries.map(entry => {
+            const option = document.createElement('option')
+            option.value = entry.id
+            const name = entry.name || copy.unnamedCape
+            option.textContent = entry.id && entry.id === state.activeCape
+                ? name + ' (' + copy.equipped + ')'
+                : name
+            return option
+        }))
+        capes.value = state.activeCape
+    }
+
+    async function showCape(state, revealBack) {
+        const revision = ++state.capeRevision
+        const cape = state.appearance?.capes.find(item => item.id === capes.value)
+        state.capeImage = null
+        if (revealBack && cape) preview.showBack()
+        renderPreview(state)
+        if (!cape) return
+
+        try {
+            if (!cape.texture) throw new Error()
+            let image = state.capeImages.get(cape.texture)
+            if (!image) {
+                image = await createImageBitmap(await textureBlob(state, cape.texture))
+                if (editor !== state || state.capeRevision !== revision) {
+                    image.close()
+                    return
+                }
+                const resolution = Math.max(1, image.width / 64)
+                if (!Number.isInteger(resolution) || image.width < 22 || image.height < 17 * resolution) {
+                    image.close()
+                    throw new Error()
+                }
+                state.images.add(image)
+                state.capeImages.set(cape.texture, image)
+            }
+            state.capeImage = image
+            renderPreview(state)
+        } catch {
+            if (editor === state && state.capeRevision === revision) announce(capeStatus, copy.capePreviewError, 'error')
+        }
+    }
+
+    async function loadAppearance(state) {
+        state.loadingProfile = true
+        retry.hidden = true
+        announce(profileStatus, copy.loading)
+        updateControls(state)
+        try {
+            const appearance = await invoke('account_appearance', { accountId: state.profile.id })
+            if (editor !== state) return
+            state.appearance = appearance
+            state.activeCape = appearance.capes.find(cape => cape.active)?.id ?? ''
+            renderCapes(state)
+            announce(capeStatus, appearance.capes.length ? '' : copy.noOwnedCapes)
+            void showCape(state, false)
+            const current = state.current
+            if (appearance.skin) {
+                current.model = appearance.skin.model
+                current.blob = await textureBlob(state, appearance.skin.texture)
+                if (editor !== state) return
+                if (!await readImage(state, current)) {
+                    if (editor === state) throw new Error(copy.textureError)
+                    return
+                }
+            } else {
+                current.ready = true
+            }
+            announce(profileStatus)
+        } catch (error) {
+            if (editor !== state) return
+            state.current.failed = true
+            announce(profileStatus, typeof error === 'string' ? error : (error.message || copy.profileError), 'error')
+            retry.hidden = false
+        } finally {
+            if (editor === state) {
+                state.loadingProfile = false
+                drawCard(state, state.current)
+                if (state.selected === state.current) choose(state, state.current)
+                else updateControls(state)
+            }
+        }
+    }
+
+    async function loadLibrary(state) {
+        try {
+            const stored = await skinLibrary.list()
+            if (editor !== state) return
+            for (const entry of stored) {
+                state.saved.set(entry.id, entry)
+                void readImage(state, entry).then(() => {
+                    if (editor !== state) return
+                    drawCard(state, entry)
+                    if (state.selected === entry) choose(state, entry)
+                })
+            }
+        } catch {
+            if (editor === state) announce(libraryStatus, copy.libraryError, 'error')
+        } finally {
+            if (editor === state) {
+                state.loadingLibrary = false
+                renderGallery(state)
+            }
+        }
+    }
+
+    // Serialize edits and keep the draft available after a failed request.
+    function bindAction(button, status, operation) {
+        button.addEventListener('click', async () => {
+            const state = editor
+            if (!state || state.busy) return
+            state.busy = true
+            updateControls(state)
+            panel.focus()
+            announce(status)
+            try {
+                await operation(state)
+            } catch (error) {
+                announce(status, typeof error === 'string' ? error : copy.unavailable, 'error')
+            } finally {
+                state.busy = false
+                updateControls(state)
+                const focus = button.disabled || button.hidden ? close : button
+                focus.focus({ preventScroll: true })
+            }
+        })
     }
 
     pick.addEventListener('click', () => file.click())
     file.addEventListener('change', async () => {
-        const selected = file.files[0]
+        const [blob] = file.files
         file.value = ''
-        if (!selected || !editor || editor.applying) return
-
-        editor.draft?.image?.close()
-        const draft = {}
-        editor.draft = draft
-        resetPreview(selected.name)
-        if (selected.size > maxPngBytes) {
-            showStatus(panel.dataset.invalidFile, 'error')
-            return
-        }
-
-        const buffer = await selected.arrayBuffer().catch(() => null)
-        if (editor?.draft !== draft) return
-        if (!buffer) {
-            showStatus(panel.dataset.readError, 'error')
-            return
-        }
-
-        const png = new Uint8Array(buffer)
-        const height = pngHeight(png)
-        const image = height ? await createImageBitmap(new Blob([png], { type: 'image/png' })).catch(() => null) : null
-        if (editor?.draft !== draft) {
-            image?.close()
-            return
-        }
-        if (!image || image.width !== 64 || image.height !== height) {
-            image?.close()
-            showStatus(panel.dataset.invalidFile, 'error')
-            return
-        }
-
-        draft.png = png
-        draft.image = image
-        if (height === 32) model.value = 'classic'
-        slim.disabled = height === 32
-        legacyNote.hidden = height !== 32
-        drawPreview(preview, image, model.value)
-        preview.hidden = false
-        previewEmpty.hidden = true
-        updateControls()
-    })
-
-    models.addEventListener('change', () => {
-        const draft = editor?.draft
-        if (!draft?.image) return
-        const applied = draft.appliedModel === model.value
-        showStatus(applied ? panel.dataset.success : '', applied ? 'success' : '')
-        drawPreview(preview, draft.image, model.value)
-        updateControls()
-    })
-
-    apply.addEventListener('click', async () => {
-        const { draft, profile, onApplied } = editor
-        const variant = model.value
-        editor.applying = true
-        updateControls()
-        panel.focus()
-        showStatus(panel.dataset.applying)
+        const state = editor
+        if (!state || !blob || state.busy) return
+        state.busy = true
+        updateControls(state)
+        announce(libraryStatus)
+        const entry = { name: blob.name, model: 'classic', blob }
         try {
-            await upload(profile.id, draft.png, variant)
-        } catch (error) {
-            editor.applying = false
-            updateControls()
-            showStatus(typeof error === 'string' ? error : panel.dataset.unavailable, 'error')
-            apply.focus()
-            return
+            if (!await readImage(state, entry)) {
+                announce(libraryStatus, copy.invalidFile, 'error')
+                return
+            }
+            state.temporary = null
+            try {
+                entry.id = await skinLibrary.add(entry.name, blob, entry.model)
+                state.saved.set(entry.id, entry)
+            } catch {
+                state.temporary = entry
+                announce(libraryStatus, copy.libraryError, 'error')
+            }
+            announce(skinStatus)
+            choose(state, entry)
+        } finally {
+            state.busy = false
+            renderGallery(state)
+            const focus = state.selected === entry ? state.cards.get(entry) : pick
+            focus?.focus({ preventScroll: true })
         }
-        draft.appliedModel = variant
-        editor.applying = false
-        updateControls()
-        showStatus(panel.dataset.success, 'success')
-        onApplied()
-        close.focus()
+    })
+
+    reset.addEventListener('click', preview.reset)
+    retry.addEventListener('click', () => void loadAppearance(editor))
+    models.addEventListener('change', () => {
+        announce(skinStatus)
+        renderPreview(editor)
+        updateControls(editor)
+    })
+    capes.addEventListener('change', () => {
+        announce(capeStatus)
+        updateControls(editor)
+        void showCape(editor, true)
+    })
+
+    bindAction(remember, libraryStatus, async state => {
+        const current = state.current
+        const name = state.profile.name
+        const id = await skinLibrary.add(name, current.blob, current.model).catch(() => { throw copy.libraryError })
+        state.saved.set(id, { id, name, blob: current.blob, model: current.model, image: current.image, ready: true })
+        state.remembered = current.blob
+        announce(libraryStatus, copy.librarySaved, 'success')
+        renderGallery(state)
+    })
+
+    bindAction(remove, libraryStatus, async state => {
+        const entry = state.selected
+        await skinLibrary.remove(entry.id).catch(() => { throw copy.libraryError })
+        state.saved.delete(entry.id)
+        if (state.remembered === entry.blob) state.remembered = null
+        if (![state.current, ...state.saved.values()].some(item => item.image === entry.image)) {
+            state.images.delete(entry.image)
+            entry.image?.close()
+        }
+        choose(state, state.current)
+        renderGallery(state)
+    })
+
+    bindAction(apply, skinStatus, async state => {
+        const entry = state.selected
+        const variant = model.value
+        announce(skinStatus, copy.applying)
+        const png = Array.from(new Uint8Array(await entry.blob.arrayBuffer()))
+        await invoke('change_account_skin', { accountId: state.profile.id, png, variant })
+        Object.assign(state.current, { blob: entry.blob, image: entry.image, model: variant, ready: true, failed: false })
+        entry.model = variant
+        drawCard(state, entry)
+        drawCard(state, state.current)
+        announce(skinStatus, copy.success, 'success')
+        state.onApplied()
+        if (entry.id != null) {
+            await skinLibrary.setModel(entry.id, variant).catch(() => announce(libraryStatus, copy.libraryError, 'error'))
+        }
+    })
+
+    bindAction(applyCape, capeStatus, async state => {
+        const capeId = capes.value || null
+        announce(capeStatus, copy.applyingCape)
+        await invoke('change_account_cape', { accountId: state.profile.id, capeId })
+        state.activeCape = capeId ?? ''
+        renderCapes(state)
+        announce(capeStatus, copy.capeSuccess, 'success')
     })
 
     return {
         open(profile, button, onApplied) {
-            editor = { profile, onApplied, applying: false }
+            const current = { name: copy.currentSkin, model: 'classic' }
+            const state = {
+                profile, onApplied, current, selected: current, activeCape: '', capeRevision: 0,
+                saved: new Map(), cards: new Map(), textures: new Map(), capeImages: new Map(), images: new Set(),
+                loadingProfile: true, loadingLibrary: true
+            }
+            editor = state
             form.reset()
             byId('skinChangeAccountName').textContent = profile.name
-            resetPreview()
+            announce(skinStatus)
+            announce(libraryStatus)
+            announce(capeStatus)
+            renderCapes(state)
+            renderGallery(state)
+            preview.reset()
+            renderPreview(state)
             openDialog(panel, button, close, () => {
-                editor.draft?.image?.close()
                 editor = null
+                preview.clear()
+                for (const image of state.images) image.close()
             })
+            void loadLibrary(state)
+            void loadAppearance(state)
         }
     }
 }

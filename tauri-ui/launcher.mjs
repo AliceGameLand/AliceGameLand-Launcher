@@ -40,9 +40,7 @@ const javaSettings = createJavaSettings(document,
     current => core.invoke('choose_java_executable', { current }),
     (error, opener) => showError('Java 실행 파일을 선택하지 못했어요', error, opener)
 )
-const skinSettings = createSkinSettings(document, openDialog, (accountId, png, variant) =>
-    core.invoke('change_account_skin', { accountId, png: Array.from(png), variant })
-)
+const skinSettings = createSkinSettings(document, openDialog, (command, args) => core.invoke(command, args))
 const settingsTabs = [...document.querySelectorAll('.settingsNavItem')]
 const launcherSettings = byId('settingsTabLauncher')
 const gameDirectory = launcherSettings.querySelector('[cValue=DataDirectory]')
@@ -130,7 +128,7 @@ function openDialog(panel, restoreFocus, cancel, onDismiss) {
             event.preventDefault()
             if (!cancel.disabled) dismiss()
         } else if (event.key === 'Tab') {
-            const controls = [...panel.querySelectorAll('button:enabled, input[type="radio"]:checked:enabled, a[href], summary')]
+            const controls = [...panel.querySelectorAll('button:enabled, select:enabled, input[type="radio"]:checked:enabled, a[href], summary, [tabindex="0"]')]
                 .filter(control => control.getClientRects().length)
             const index = controls.indexOf(document.activeElement)
             if (index === -1 || (event.shiftKey ? index === 0 : index === controls.length - 1)) {

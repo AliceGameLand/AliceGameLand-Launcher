@@ -21,7 +21,7 @@ SETTINGS: Seven labeled line icons, one selected navigation surface and a divide
 
 ASSETS: Keep the existing garden, mascot and bundled fonts. This refinement adds no raster asset or library; navigation symbols are small source-authored SVG geometry.
 
-ACCOUNT SKIN: Each Tauri account row opens the ivory dialog for that account. Place the pixel preview beside PNG selection and arm options, with the blue Apply action below. Keep validation and upload feedback in the dialog, and return focus to the account row on close.
+ACCOUNT APPEARANCE: Each Tauri account row opens the ivory dialog for that account. Keep the rotatable skin at left with its arm model and put the current skin and local thumbnail library at right, with PNG import by the library heading. Keep the owned cape picker and separate apply actions in the footer so the cape stays visible while changing it in a small window. Stack the columns in a narrow window, show feedback beside each action, and restore the account-row focus on close.
 
 FORM: User-selected garden guidebook. Code-led Operate surface.
 

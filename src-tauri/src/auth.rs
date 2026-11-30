@@ -48,6 +48,8 @@ pub struct Profile {
 pub(crate) struct ProfileSkin {
     state: String,
     url: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    variant: Option<String>,
 }
 
 pub struct GameSession {
@@ -55,6 +57,14 @@ pub struct GameSession {
     pub access_token: String,
     pub client_id: String,
     pub xuid: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct ServiceProfile {
+    #[serde(flatten)]
+    profile: Profile,
+    #[serde(default)]
+    capes: Vec<skin::ServiceCape>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -246,7 +256,7 @@ async fn exchange(
     client: &Client,
     client_id: String,
     microsoft_access_token: &str,
-) -> Result<GameSession> {
+) -> Result<(GameSession, Vec<skin::ServiceCape>)> {
     let xbox: XboxToken = read_response(
         client.post("https://user.auth.xboxlive.com/user/authenticate").json(&json!({
             "Properties": {"AuthMethod":"RPS", "SiteName":"user.auth.xboxlive.com", "RpsTicket":format!("d={microsoft_access_token}")},
@@ -278,19 +288,20 @@ async fn exchange(
         "Minecraft 인증",
     )
     .await?;
-    let profile = read_response(
+    let appearance: ServiceProfile = read_response(
         client
             .get("https://api.minecraftservices.com/minecraft/profile")
             .bearer_auth(&minecraft.access_token),
         "Minecraft 프로필 확인",
     )
     .await?;
-    Ok(GameSession {
-        profile,
+    let session = GameSession {
+        profile: appearance.profile,
         access_token: minecraft.access_token,
         xuid: claim.xid.clone(),
         client_id,
-    })
+    };
+    Ok((session, appearance.capes))
 }
 
 #[tauri::command]
@@ -348,14 +359,7 @@ pub async fn account_avatar(app: AppHandle, account_id: String) -> Result<String
         .skins
         .iter()
         .filter(|skin| skin.state == "ACTIVE")
-        .find_map(|skin| {
-            skin.url
-                .strip_prefix("https://textures.minecraft.net/texture/")
-                .or_else(|| {
-                    skin.url
-                        .strip_prefix("http://textures.minecraft.net/texture/")
-                })
-        })
+        .find_map(|skin| skin::texture_id(&skin.url))
     {
         if let Ok(avatar) = fetch_avatar(texture).await {
             return Ok(avatar);
@@ -384,7 +388,7 @@ pub async fn microsoft_sign_in(app: AppHandle) -> Result<Profile> {
         "Microsoft 인증",
     )
     .await?;
-    let session = exchange(&client, client_id, &microsoft.access_token).await?;
+    let (session, _) = exchange(&client, client_id, &microsoft.access_token).await?;
     with_store(&app, move |store| store.save(SavedAccount {
         profile: session.profile,
         refresh_token: microsoft.refresh_token,
@@ -408,7 +412,39 @@ pub async fn game_session(app: &AppHandle, expected_profile: &str) -> Result<Gam
         return Err("선택된 계정이 바뀌었어요. 다시 실행해 주세요.".into());
     }
     let client = login_client()?;
-    refresh_session(app, &client, account, expected_profile).await
+    refresh_session(app, &client, account, expected_profile)
+        .await
+        .map(|(session, _)| session)
+}
+
+#[tauri::command]
+pub async fn account_appearance(app: AppHandle, account_id: String) -> Result<skin::Appearance> {
+    let _login = LOGIN
+        .try_lock()
+        .map_err(|_| "Microsoft 계정을 확인 중이에요. 잠시 후 다시 시도해 주세요.")?;
+    let client = login_client()?;
+    let (session, capes) = appearance_session(&app, &client, &account_id).await?;
+    Ok(skin::Appearance::new(&session.profile, capes))
+}
+
+#[tauri::command]
+pub async fn appearance_texture(texture: String) -> Result<String> {
+    skin::fetch_texture(&login_client()?, &texture).await
+}
+
+#[tauri::command]
+pub async fn change_account_cape(
+    app: AppHandle,
+    account_id: String,
+    cape_id: Option<String>,
+) -> Result<()> {
+    let _login = LOGIN
+        .try_lock()
+        .map_err(|_| "Microsoft 계정을 확인 중이에요. 잠시 후 다시 시도해 주세요.")?;
+    let client = login_client()?;
+    let (session, capes) = appearance_session(&app, &client, &account_id).await?;
+    let cape = skin::owned_cape(&capes, cape_id.as_deref())?;
+    skin::change_cape(&client, &session.access_token, cape).await
 }
 
 #[tauri::command]
@@ -422,15 +458,9 @@ pub async fn change_account_skin(
     let _login = LOGIN
         .try_lock()
         .map_err(|_| "Microsoft 계정을 확인 중이에요. 잠시 후 다시 시도해 주세요.")?;
-    let account_id = compact_uuid(&account_id)?;
-    let id = account_id.clone();
-    let account = with_store(&app, move |store| store.account(&id)).await?;
-    if account.profile.id != account_id {
-        return Err("저장된 Minecraft 계정과 일치하지 않아요. 다시 로그인해 주세요.".into());
-    }
-
     let client = login_client()?;
-    let session = refresh_session(&app, &client, account, &account_id).await?;
+    let (session, _) = appearance_session(&app, &client, &account_id).await?;
+    let account_id = session.profile.id;
     let profile = skin::upload(&client, &session.access_token, png, variant).await?;
     if compact_uuid(&profile.id)? != account_id {
         return Err("Minecraft 스킨을 적용한 계정을 확인하지 못했어요.".into());
@@ -451,12 +481,26 @@ pub async fn change_account_skin(
     Ok(())
 }
 
+async fn appearance_session(
+    app: &AppHandle,
+    client: &Client,
+    account_id: &str,
+) -> Result<(GameSession, Vec<skin::ServiceCape>)> {
+    let account_id = compact_uuid(account_id)?;
+    let id = account_id.clone();
+    let account = with_store(app, move |store| store.account(&id)).await?;
+    if account.profile.id != account_id {
+        return Err("저장된 Minecraft 계정과 일치하지 않아요. 다시 로그인해 주세요.".into());
+    }
+    refresh_session(app, client, account, &account_id).await
+}
+
 async fn refresh_session(
     app: &AppHandle,
     client: &Client,
     mut account: SavedAccount,
     expected_profile: &str,
-) -> Result<GameSession> {
+) -> Result<(GameSession, Vec<skin::ServiceCape>)> {
     let client_id = client_id()?;
     let microsoft: MicrosoftToken = read_response(
         client.post(TOKEN_ENDPOINT).form(&[
@@ -472,11 +516,12 @@ async fn refresh_session(
     // Keep the replacement even if Xbox or Minecraft is temporarily unavailable.
     account.refresh_token = microsoft.refresh_token;
     with_store(app, move |store| store.write_credential(&account)).await?;
-    let session = exchange(client, client_id, &microsoft.access_token).await?;
-    if compact_uuid(&session.profile.id)? != expected_profile {
+    let (mut session, capes) = exchange(client, client_id, &microsoft.access_token).await?;
+    session.profile.id = compact_uuid(&session.profile.id)?;
+    if session.profile.id != expected_profile {
         return Err("저장된 Minecraft 계정과 일치하지 않아요. 다시 로그인해 주세요.".into());
     }
-    Ok(session)
+    Ok((session, capes))
 }
 #[cfg(test)]
 mod tests {
