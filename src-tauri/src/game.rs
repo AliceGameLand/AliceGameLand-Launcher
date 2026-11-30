@@ -12,7 +12,7 @@ use serde::Deserialize;
 use tauri::ipc::Channel;
 
 use crate::{
-    artifacts::{self, LaunchProgress, Result},
+    artifacts::{self, Hash, LaunchProgress, PlannedArtifact, Result},
     auth::GameSession,
     distribution::{Distribution, Loader, Server},
     java,
@@ -121,7 +121,62 @@ fn prepare_files(
     // Verified files remain reusable after an interrupted transfer. Cache persistence is best effort.
     let _ = cache.flush();
     prepared?;
+    if server_id == "AliceCrimeScene2-26.2" {
+        remove_retired_mods(&canonical_root, &instance, &files, &CRIME_SCENE_2_RETIRED_MODS)?;
+    }
     Ok((server, java, root.join(instance)))
+}
+
+// Match the exact bytes distributed to older Crime Scene 2 installations.
+const CRIME_SCENE_2_RETIRED_MODS: [(&str, u64, &str); 3] = [
+    (
+        "cushionbackport-26.2-NeoForge-1.0.5.jar",
+        156_187,
+        "f2cffb5ec46e66a8ffd885dc235c5726",
+    ),
+    (
+        "emotecraft-for-MC26.2-3.4.0-b.build.162.jar",
+        1_202_163,
+        "c44b0ba54d274a580cd663b1ebccf050",
+    ),
+    (
+        "PlayerAnimationLibMerged-1.2.6+mc.26.2.jar",
+        419_757,
+        "a993c98b0c19c7278fde4020210ec424",
+    ),
+];
+
+fn remove_retired_mods(
+    canonical_root: &Path,
+    instance: &Path,
+    files: &[PlannedArtifact],
+    retired: &[(&str, u64, &str)],
+) -> Result<()> {
+    let mods = instance.join("mods");
+    let directory = canonical_root.join(&mods);
+    // Skip redirected mod directories, including links to another instance.
+    if directory.canonicalize().as_deref().ok() != Some(directory.as_path()) {
+        return Ok(());
+    }
+    for &(filename, size, md5) in retired {
+        let relative = mods.join(filename);
+        if files.iter().any(|file| file.relative_path == relative) {
+            continue;
+        }
+        let path = directory.join(filename);
+        let metadata = match fs::symlink_metadata(&path) {
+            Ok(metadata) => metadata,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+            Err(error) => return Err(error.into()),
+        };
+        if metadata.is_file()
+            && metadata.len() == size
+            && artifacts::matches_hash(fs::File::open(&path)?, &Hash::Md5(md5.into()))?
+        {
+            fs::remove_file(&path)?;
+        }
+    }
+    Ok(())
 }
 
 fn nonempty_zip(path: &Path) -> bool {
@@ -538,6 +593,48 @@ pub fn play(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn retired_mod_removal_preserves_other_instances_and_personal_files() -> Result<()> {
+        let temporary = tempfile::tempdir()?;
+        let root = temporary.path().canonicalize()?;
+        let original = Path::new("instances/AliceCrimeScene-26.2/mods");
+        let instance = Path::new("account-instances/example-AliceCrimeScene2-26.2");
+        let mods = instance.join("mods");
+        fs::create_dir_all(root.join(original))?;
+        fs::create_dir_all(root.join(&mods))?;
+        for (directory, name, bytes) in [
+            (original, "retired.jar", b"test"),
+            (&mods, "retired.jar", b"test"),
+            (&mods, "modified.jar", b"mine"),
+            (&mods, "still-managed.jar", b"test"),
+            (&mods, "personal.jar", b"test"),
+        ] {
+            fs::write(root.join(directory).join(name), bytes)?;
+        }
+        let md5 = "098f6bcd4621d373cade4e832627b4f6";
+        let retired = [
+            ("retired.jar", 4, md5),
+            ("modified.jar", 4, md5),
+            ("still-managed.jar", 4, md5),
+        ];
+        let files = [PlannedArtifact {
+            relative_path: mods.join("still-managed.jar"),
+            download: artifacts::Download {
+                url: "https://github.com/example".parse()?,
+                hash: Some(Hash::Md5(md5.into())),
+                size: Some(4),
+            },
+        }];
+        remove_retired_mods(&root, instance, &files, &retired)?;
+        remove_retired_mods(&root, instance, &files, &retired)?;
+        assert!(!root.join(mods.join("retired.jar")).exists());
+        assert!(root.join(original.join("retired.jar")).exists());
+        assert!(root.join(mods.join("modified.jar")).exists());
+        assert!(root.join(mods.join("still-managed.jar")).exists());
+        assert!(root.join(mods.join("personal.jar")).exists());
+        Ok(())
+    }
 
     #[test]
     fn different_accounts_can_run_the_same_server_and_exit_independently() {

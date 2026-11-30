@@ -1,5 +1,5 @@
 {
-  "version": "1.0.261",
+  "version": "1.0.272",
   "discord": {
     "clientId": "1552647446025216110"
   },
@@ -4340,13 +4340,13 @@
       "id": "AliceCrimeScene2-26.2",
       "name": "혜안져스 크라임씬2",
       "description": "Minecraft 26.2 · NeoForge",
-      "icon": "https://github.com/AliceGameLand/AliceGameLand-Distribution/releases/download/crime-v1.0.1/crime-scene.png",
+      "icon": "https://github.com/AliceGameLand/AliceGameLand-Distribution/releases/download/crime-scene2-mods-icon-v1.0.272/crime-scene2.png",
       "discord": {
         "shortId": "혜안져스 크라임씬2",
         "largeImageText": "혜안져스 크라임씬2",
-        "largeImageKey": "https://github.com/AliceGameLand/AliceGameLand-Distribution/releases/download/crime-v1.0.1/crime-scene.png"
+        "largeImageKey": "https://github.com/AliceGameLand/AliceGameLand-Distribution/releases/download/crime-scene2-mods-icon-v1.0.272/crime-scene2.png"
       },
-      "version": "1.0.1",
+      "version": "1.0.12",
       "address": "alicehiyam-oracle.dreamcraft.kr:25566",
       "minecraftVersion": "26.2",
       "javaOptions": {
@@ -4681,6 +4681,39 @@
           ]
         },
         {
+          "id": "AliceSkeldHud-26.2-1.0.0.jar",
+          "name": "AliceSkeldHud-26.2-1.0.0.jar",
+          "type": "File",
+          "artifact": {
+            "size": 6078,
+            "MD5": "f767630f5c9732f0c7b227d76c2d69a3",
+            "url": "https://github.com/AliceGameLand/AliceGameLand-Distribution/releases/download/crime-scene2-location-v1.0.263/AliceSkeldHud-26.2-1.0.0.jar",
+            "path": "mods/AliceSkeldHud-26.2-1.0.0.jar"
+          }
+        },
+        {
+          "id": "AliceCrewmates-26.2-1.0.0.jar",
+          "name": "AliceCrewmates-26.2-1.0.0.jar",
+          "type": "File",
+          "artifact": {
+            "size": 27076,
+            "MD5": "b47ee31ed0b44ac6990511551a70af91",
+            "url": "https://github.com/AliceGameLand/AliceGameLand-Distribution/releases/download/crime-scene2-crewmates-colors-v1.0.269/AliceCrewmates-26.2-1.1.0.jar",
+            "path": "mods/AliceCrewmates-26.2-1.0.0.jar"
+          }
+        },
+        {
+          "id": "AliceSceneAudio-26.2-1.0.0.jar",
+          "name": "AliceSceneAudio-26.2-1.0.0.jar",
+          "type": "File",
+          "artifact": {
+            "size": 25380605,
+            "MD5": "74ce28062c4bf5ac55cf135ed590d16a",
+            "url": "https://github.com/AliceGameLand/AliceGameLand-Distribution/releases/download/crime-scene2-phoenix-sfx-v1.0.271/mod--AliceSceneAudio-26.2-1.2.4.jar",
+            "path": "mods/AliceSceneAudio-26.2-1.0.0.jar"
+          }
+        },
+        {
           "id": "camera-neoforge-1.1.9+26.2.jar",
           "name": "camera-neoforge-1.1.9+26.2.jar",
           "type": "File",
@@ -4703,17 +4736,6 @@
           }
         },
         {
-          "id": "cushionbackport-26.2-NeoForge-1.0.5.jar",
-          "name": "cushionbackport-26.2-NeoForge-1.0.5.jar",
-          "type": "File",
-          "artifact": {
-            "size": 156187,
-            "MD5": "f2cffb5ec46e66a8ffd885dc235c5726",
-            "url": "https://github.com/AliceGameLand/AliceGameLand-Distribution/releases/download/client-v1.0.0/mod--cushionbackport-26.2-NeoForge-1.0.5.jar?v=84a946e4c952",
-            "path": "mods/cushionbackport-26.2-NeoForge-1.0.5.jar"
-          }
-        },
-        {
           "id": "dynamic-fps-3.11.9+minecraft-26.2.0-neoforge.jar",
           "name": "dynamic-fps-3.11.9+minecraft-26.2.0-neoforge.jar",
           "type": "File",
@@ -4722,17 +4744,6 @@
             "MD5": "8b2956d8a2dc4846ba9c3e54d885cce6",
             "url": "https://github.com/AliceGameLand/AliceGameLand-Distribution/releases/download/client-v1.0.0/mod--dynamic-fps-3.11.9%2Bminecraft-26.2.0-neoforge.jar?v=671ce4eac9c1",
             "path": "mods/dynamic-fps-3.11.9+minecraft-26.2.0-neoforge.jar"
-          }
-        },
-        {
-          "id": "emotecraft-for-MC26.2-3.4.0-b.build.162.jar",
-          "name": "emotecraft-for-MC26.2-3.4.0-b.build.162.jar",
-          "type": "File",
-          "artifact": {
-            "size": 1202163,
-            "MD5": "c44b0ba54d274a580cd663b1ebccf050",
-            "url": "https://github.com/AliceGameLand/AliceGameLand-Distribution/releases/download/client-v1.0.0/mod--emotecraft-for-MC26.2-3.4.0-b.build.162.jar?v=f5673a134cc1",
-            "path": "mods/emotecraft-for-MC26.2-3.4.0-b.build.162.jar"
           }
         },
         {
@@ -4824,17 +4835,6 @@
           }
         },
         {
-          "id": "PlayerAnimationLibMerged-1.2.6+mc.26.2.jar",
-          "name": "PlayerAnimationLibMerged-1.2.6+mc.26.2.jar",
-          "type": "File",
-          "artifact": {
-            "size": 419757,
-            "MD5": "a993c98b0c19c7278fde4020210ec424",
-            "url": "https://github.com/AliceGameLand/AliceGameLand-Distribution/releases/download/client-v1.0.0/mod--PlayerAnimationLibMerged-1.2.6%2Bmc.26.2.jar?v=97af3288dd39",
-            "path": "mods/PlayerAnimationLibMerged-1.2.6+mc.26.2.jar"
-          }
-        },
-        {
           "id": "sodium-neoforge-0.9.1+mc26.2.jar",
           "name": "sodium-neoforge-0.9.1+mc26.2.jar",
           "type": "File",
@@ -4868,17 +4868,6 @@
           }
         },
         {
-          "id": "cushionbackport.json",
-          "name": "cushionbackport.json",
-          "type": "File",
-          "artifact": {
-            "size": 46,
-            "MD5": "a19220a7d54c2d1497922436a544fdf8",
-            "url": "https://github.com/AliceGameLand/AliceGameLand-Distribution/releases/download/client-v1.0.0/config--cushionbackport.json?v=ebe13ba32ec1",
-            "path": "config/cushionbackport.json"
-          }
-        },
-        {
           "id": "dynamic_fps.json",
           "name": "dynamic_fps.json",
           "type": "File",
@@ -4887,17 +4876,6 @@
             "MD5": "8a80554c91d9fca8acb82f023de02f11",
             "url": "https://github.com/AliceGameLand/AliceGameLand-Distribution/releases/download/client-v1.0.0/config--dynamic_fps.json?v=ca3d163bab05",
             "path": "config/dynamic_fps.json"
-          }
-        },
-        {
-          "id": "emotecraft.json",
-          "name": "emotecraft.json",
-          "type": "File",
-          "artifact": {
-            "size": 1916881,
-            "MD5": "d74de919043051d8733e77d4c25ecc78",
-            "url": "https://github.com/AliceGameLand/AliceGameLand-Distribution/releases/download/client-v1.0.0/config--emotecraft.json?v=93a6a2e0d924",
-            "path": "config/emotecraft.json"
           }
         },
         {
@@ -5087,23 +5065,12 @@
           }
         },
         {
-          "id": "pack.zip",
-          "name": "pack.zip",
-          "type": "File",
-          "artifact": {
-            "size": 19084252,
-            "MD5": "884c24415e5d078988760e0b81a20723",
-            "url": "https://github.com/AliceGameLand/AliceGameLand-Distribution/releases/download/client-v1.0.0/resourcepacks--pack.zip?v=19bcf55b4b45",
-            "path": "resourcepacks/pack.zip"
-          }
-        },
-        {
           "id": "options.txt",
           "name": "options.txt",
           "type": "File",
           "artifact": {
-            "size": 154,
-            "url": "https://github.com/AliceGameLand/AliceGameLand-Distribution/releases/download/crime-tutorial-v1.2.6/AliceCrimeScene-26.2-options.txt",
+            "size": 138,
+            "url": "https://github.com/AliceGameLand/AliceGameLand-Distribution/releases/download/crime-scene2-location-v1.0.263/AliceCrimeScene2-options.txt",
             "path": "options.txt"
           }
         },
@@ -5115,94 +5082,6 @@
             "size": 99,
             "url": "https://github.com/AliceGameLand/AliceGameLand-Distribution/releases/download/crime-scene2-v1.0.261/crime-scene2-servers.dat",
             "path": "servers.dat"
-          }
-        },
-        {
-          "id": "alice-emote-1",
-          "name": "Zero Two Wiggle.emotecraft",
-          "type": "File",
-          "artifact": {
-            "size": 994161,
-            "MD5": "6a0a9a9b8008151dd7a9fc0a620abd65",
-            "url": "https://github.com/AliceGameLand/AliceGameLand-Distribution/releases/download/client-v1.0.0/emote--01.emotecraft?v=e598727f14f3",
-            "path": "emotes/Zero Two Wiggle.emotecraft"
-          }
-        },
-        {
-          "id": "alice-emote-2",
-          "name": "Naruto Run (Movement) (Multiverse) (Naruto).emotecraft",
-          "type": "File",
-          "artifact": {
-            "size": 68184,
-            "MD5": "a9f442f1a238074658d6aa34a28afda9",
-            "url": "https://github.com/AliceGameLand/AliceGameLand-Distribution/releases/download/client-v1.0.0/emote--02.emotecraft?v=3d1d630b5f52",
-            "path": "emotes/Naruto Run (Movement) (Multiverse) (Naruto).emotecraft"
-          }
-        },
-        {
-          "id": "alice-emote-3",
-          "name": "Twerk (Dance).emotecraft",
-          "type": "File",
-          "artifact": {
-            "size": 59234,
-            "MD5": "0acf9fa22fb28041ac927be6d8f7149b",
-            "url": "https://github.com/AliceGameLand/AliceGameLand-Distribution/releases/download/client-v1.0.0/emote--03.emotecraft?v=8753886699b9",
-            "path": "emotes/Twerk (Dance).emotecraft"
-          }
-        },
-        {
-          "id": "alice-emote-4",
-          "name": "Brakedance.emotecraft",
-          "type": "File",
-          "artifact": {
-            "size": 74488,
-            "MD5": "6aeaec9567a2a114f07b68afa4517c1e",
-            "url": "https://github.com/AliceGameLand/AliceGameLand-Distribution/releases/download/client-v1.0.0/emote--04.emotecraft?v=615376dd0c7c",
-            "path": "emotes/Brakedance.emotecraft"
-          }
-        },
-        {
-          "id": "alice-emote-5",
-          "name": "Macarena (Dance).emotecraft",
-          "type": "File",
-          "artifact": {
-            "size": 41712,
-            "MD5": "5358be88c47dfdfa22a62a69722a1bad",
-            "url": "https://github.com/AliceGameLand/AliceGameLand-Distribution/releases/download/client-v1.0.0/emote--05.emotecraft?v=63d609238cf5",
-            "path": "emotes/Macarena (Dance).emotecraft"
-          }
-        },
-        {
-          "id": "alice-emote-6",
-          "name": "Dance Moves.emotecraft",
-          "type": "File",
-          "artifact": {
-            "size": 75427,
-            "MD5": "709208df2aa54cafb5c983330142c281",
-            "url": "https://github.com/AliceGameLand/AliceGameLand-Distribution/releases/download/client-v1.0.0/emote--06.emotecraft?v=b2b7f49adcf1",
-            "path": "emotes/Dance Moves.emotecraft"
-          }
-        },
-        {
-          "id": "alice-emote-7",
-          "name": "Skibidi dob dob (Dance).emotecraft",
-          "type": "File",
-          "artifact": {
-            "size": 42350,
-            "MD5": "47681f202fed11b6a12ceb02cc75fe01",
-            "url": "https://github.com/AliceGameLand/AliceGameLand-Distribution/releases/download/client-v1.0.0/emote--07.emotecraft?v=b602ad1af6da",
-            "path": "emotes/Skibidi dob dob (Dance).emotecraft"
-          }
-        },
-        {
-          "id": "alice-emote-8",
-          "name": "Jiggle your ass (Dance).emotecraft",
-          "type": "File",
-          "artifact": {
-            "size": 81524,
-            "MD5": "b56a2dc05b3c39a56f439e8c62ba5b16",
-            "url": "https://github.com/AliceGameLand/AliceGameLand-Distribution/releases/download/client-v1.0.0/emote--08.emotecraft?v=5f57a91dfbab",
-            "path": "emotes/Jiggle your ass (Dance).emotecraft"
           }
         },
         {

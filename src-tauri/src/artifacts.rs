@@ -211,7 +211,7 @@ fn existing(
     )
 }
 
-fn matches_hash(mut file: impl Read, hash: &Hash) -> Result<bool> {
+pub(crate) fn matches_hash(mut file: impl Read, hash: &Hash) -> Result<bool> {
     let mut digest = hash.digest();
     let mut buffer = [0; 64 * 1024];
     loop {
