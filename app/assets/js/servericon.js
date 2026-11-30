@@ -4,7 +4,8 @@ const icons = Object.freeze({
     'BurcomPvP-26.3': 'pvp.png',
     'AliceTailTag-26.2': 'hyean-minigames-2.png',
     'AliceGameLand-26.2': 'alice.png',
-    'AliceCrimeScene-26.2': 'crime-scene.png'
+    'AliceCrimeScene-26.2': 'crime-scene.png',
+    'AliceCrimeScene2-26.2': 'crime-scene-2.png'
 })
 
 // Home and settings must resolve the same bundled icon, including offline use.

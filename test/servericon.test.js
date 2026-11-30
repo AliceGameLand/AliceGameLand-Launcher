@@ -5,9 +5,9 @@ const path = require('node:path')
 const { getServerIcon } = require('../app/assets/js/servericon')
 
 test('all supported server icons are bundled even with missing or broken remote icons', () => {
-    const ids = ['AliceDiamond-26.2', 'AliceVrMinigames-26.2', 'BurcomPvP-26.3', 'AliceTailTag-26.2', 'AliceGameLand-26.2', 'AliceCrimeScene-26.2']
+    const ids = ['AliceDiamond-26.2', 'AliceVrMinigames-26.2', 'BurcomPvP-26.3', 'AliceTailTag-26.2', 'AliceGameLand-26.2', 'AliceCrimeScene-26.2', 'AliceCrimeScene2-26.2']
     const icons = ids.map(id => getServerIcon({ id, icon: 'https://invalid.example/missing.png' }))
-    assert.equal(new Set(icons).size, 6)
+    assert.equal(new Set(icons).size, ids.length)
     for(const icon of icons){
         const bytes = fs.readFileSync(path.join(__dirname, '../app', icon))
         assert.equal(bytes.subarray(1, 4).toString(), 'PNG')
