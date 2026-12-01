@@ -2,6 +2,13 @@
 import { createSkinPreview, decodeSkin, drawThumbnail } from './skin-preview.mjs'
 import { skinLibrary } from './skin-library.mjs'
 
+const maxStoredTextures = 48
+const maxTextureBytes = 1024 * 1024
+
+function textureUrl(texture) {
+    return 'https://textures.minecraft.net/texture/' + texture
+}
+
 function announce(element, message = '', kind = '') {
     element.textContent = message
     element.dataset.kind = kind
@@ -42,6 +49,8 @@ export function createSkinSettings(document, openDialog, invoke) {
     const preparedPreviews = new Map()
     const pendingProfiles = new Map()
     const textures = new Map()
+    const storedBlobs = new WeakSet()
+    let textureCache
     let editor
 
     function updateControls(state) {
@@ -140,12 +149,54 @@ export function createSkinSettings(document, openDialog, invoke) {
         return Boolean(image)
     }
 
+    function openTextureCache() {
+        textureCache ??= Promise.resolve()
+            .then(() => document.defaultView.caches?.open('alice-appearance-textures'))
+            .catch(() => null)
+        return textureCache
+    }
+
+    async function readTexture(texture) {
+        const cache = await openTextureCache()
+        const key = textureUrl(texture)
+        const stored = await cache?.match(key).catch(() => null)
+        if (stored) {
+            const blob = await stored.blob().catch(() => null)
+            if (blob?.type === 'image/png' && blob.size > 0 && blob.size <= maxTextureBytes) {
+                storedBlobs.add(blob)
+                return blob
+            }
+            await cache.delete(key).catch(() => {})
+        }
+        const encoded = await invoke('appearance_texture', { texture })
+        const bytes = Uint8Array.from(atob(encoded), char => char.charCodeAt(0))
+        return new Blob([bytes], { type: 'image/png' })
+    }
+
+    function rememberTexture(texture, blob) {
+        if (storedBlobs.has(blob) || blob.size > maxTextureBytes) return
+        storedBlobs.add(blob)
+        // Store validated PNGs separately from the user's skin library.
+        void openTextureCache().then(async cache => {
+            if (!cache) return
+            await cache.put(textureUrl(texture), new Response(blob))
+            const keys = await cache.keys()
+            if (keys.length > maxStoredTextures) {
+                await Promise.all(keys.slice(0, keys.length - maxStoredTextures).map(key => cache.delete(key)))
+            }
+        }).catch(() => {})
+    }
+
+    async function forgetTexture(texture) {
+        if (!texture) return
+        textures.delete(texture)
+        const cache = await openTextureCache()
+        await cache?.delete(textureUrl(texture)).catch(() => {})
+    }
+
     function textureBlob(texture) {
         const cached = textures.get(texture)
-        const request = cached ?? invoke('appearance_texture', { texture }).then(encoded => {
-            const bytes = Uint8Array.from(atob(encoded), char => char.charCodeAt(0))
-            return new Blob([bytes], { type: 'image/png' })
-        }).catch(error => {
+        const request = cached ?? readTexture(texture).catch(error => {
             if (textures.get(texture) === request) textures.delete(texture)
             throw error
         })
@@ -199,9 +250,10 @@ export function createSkinSettings(document, openDialog, invoke) {
                 return
             }
             if (!image) {
-                textures.delete(skin.texture)
+                await forgetTexture(skin.texture)
                 throw new Error(copy.textureError)
             }
+            rememberTexture(skin.texture, blob)
             state.images.add(image)
             const variant = image.height === 32 ? 'classic' : skin.model
             Object.assign(current, { texture: skin.texture, blob, image, model: variant, ready: true, failed: false })
@@ -263,7 +315,8 @@ export function createSkinSettings(document, openDialog, invoke) {
 
         try {
             if (!texture) throw new Error()
-            image = await createImageBitmap(await textureBlob(texture))
+            const blob = await textureBlob(texture)
+            image = await createImageBitmap(blob)
             if (editor !== state || state.capeRevision !== revision) {
                 image.close()
                 return
@@ -273,16 +326,16 @@ export function createSkinSettings(document, openDialog, invoke) {
                 image.close()
                 throw new Error()
             }
+            rememberTexture(texture, blob)
             state.images.add(image)
             state.capeImages.set(texture, image)
             state.capeImage = image
             renderPreview(state)
         } catch {
-            if (editor === state && state.capeRevision === revision) {
-                state.capeTexture = undefined
-                textures.delete(texture)
-                announce(capeStatus, copy.capePreviewError, 'error')
-            }
+            if (editor !== state || state.capeRevision !== revision) return
+            state.capeTexture = undefined
+            await forgetTexture(texture)
+            if (editor === state && state.capeRevision === revision) announce(capeStatus, copy.capePreviewError, 'error')
         }
     }
 
