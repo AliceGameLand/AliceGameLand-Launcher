@@ -39,7 +39,7 @@ export function createSkinSettings(document, openDialog, invoke) {
     const capes = byId('skinCapeSelect')
     const applyCape = byId('skinCapeApply')
     const capeStatus = byId('skinCapeStatus')
-    const pendingSkins = new Map()
+    const preparedPreviews = new Map()
     const pendingProfiles = new Map()
     const textures = new Map()
     let editor
@@ -64,8 +64,8 @@ export function createSkinSettings(document, openDialog, invoke) {
         remember.disabled = busy || !storeReady || loadingProfile
         remove.hidden = selected.id == null || selected === current
         remove.disabled = busy
-        capes.disabled = busy || !state.appearance || !state.appearance.capes.length
-        applyCape.disabled = capes.disabled || capes.value === state.activeCape
+        capes.disabled = busy || !state.ownedCapes?.length
+        applyCape.disabled = capes.disabled || !state.confirmedCapes || capes.value === state.activeCape
         retry.disabled = loadingProfile || busy
     }
 
@@ -156,11 +156,33 @@ export function createSkinSettings(document, openDialog, invoke) {
         return request
     }
 
-    function savedSkin(accountId) {
-        return requestOnce(pendingSkins, accountId, async () => {
-            const skin = await invoke('account_skin_preview', { accountId })
-            return skin && { ...skin, blob: await textureBlob(skin.texture) }
+    function preparePreview(accountId) {
+        const previous = preparedPreviews.get(accountId)
+        if (previous && previous.expiresAt > Date.now()) return previous
+
+        const saved = invoke('account_appearance_preview', { accountId })
+        let publicRequest
+        // Older installs may need the public profile for both the skin and the equipped cape.
+        const publicProfile = () => publicRequest ??= invoke('account_public_appearance', { accountId })
+        const skin = saved.then(async data => {
+            const current = data.skin ?? (await publicProfile()).skin
+            return current && { ...current, blob: await textureBlob(current.texture) }
         })
+        const capePreview = saved.then(async data => {
+            if (data.capes) return { owned: data.capes }
+            const { cape } = await publicProfile()
+            return { equipped: cape ? { texture: cape } : null }
+        })
+        const prepared = { skin, capes: capePreview, expiresAt: Date.now() + 30_000 }
+        preparedPreviews.delete(accountId)
+        preparedPreviews.set(accountId, prepared)
+        if (preparedPreviews.size > 8) preparedPreviews.delete(preparedPreviews.keys().next().value)
+        void Promise.allSettled([skin, capePreview]).then(results => {
+            if (preparedPreviews.get(accountId) === prepared && results.some(result => result.status === 'rejected')) {
+                preparedPreviews.delete(accountId)
+            }
+        })
+        return prepared
     }
 
     async function setCurrentSkin(state, skin, verified) {
@@ -193,7 +215,7 @@ export function createSkinSettings(document, openDialog, invoke) {
     }
 
     function renderCapes(state) {
-        const owned = state.appearance?.capes
+        const owned = state.ownedCapes
         const empty = owned ? (owned.length ? copy.noCape : copy.noOwnedCapes)
             : (state.loadingProfile ? copy.loading : copy.capeUnavailable)
         const entries = [{ id: '', name: empty }, ...(owned ?? [])]
@@ -206,21 +228,42 @@ export function createSkinSettings(document, openDialog, invoke) {
                 : name
             return option
         }))
-        capes.value = state.activeCape
+        capes.value = state.capeDraft ?? state.activeCape
     }
 
-    async function showCape(state, revealBack) {
-        const revision = ++state.capeRevision
-        const cape = state.appearance?.capes.find(item => item.id === capes.value)
-        let image = state.capeImages.get(cape?.texture)
-        state.capeImage = image ?? null
+    function setCapeOptions(state, owned) {
+        const previous = state.ownedCapes
+        const sameOptions = previous?.length === owned.length && owned.every((cape, index) => {
+            const before = previous[index]
+            return cape.id === before.id && cape.name === before.name && cape.active === before.active
+        })
+        state.ownedCapes = owned
+        state.activeCape = owned.find(cape => cape.active)?.id ?? ''
+        if (state.capeDraft && !owned.some(cape => cape.id === state.capeDraft)) state.capeDraft = undefined
+        if (!sameOptions) renderCapes(state)
+        updateControls(state)
+
+        const selected = owned.find(cape => cape.id === capes.value)
+        void showCape(state, selected)
+        // Warm a few alternatives after requesting the texture currently displayed.
+        const nearby = owned.filter(cape => cape.texture && cape !== selected).slice(0, 4)
+        for (const cape of nearby) void textureBlob(cape.texture).catch(() => {})
+    }
+
+    async function showCape(state, cape, revealBack = false) {
         if (revealBack && cape) preview.showBack()
+        const texture = cape?.texture ?? null
+        if (state.capeTexture === texture && (texture || !cape)) return
+        state.capeTexture = texture
+        const revision = ++state.capeRevision
+        let image = state.capeImages.get(texture)
+        state.capeImage = image ?? null
         renderPreview(state)
         if (!cape || image) return
 
         try {
-            if (!cape.texture) throw new Error()
-            image = await createImageBitmap(await textureBlob(cape.texture))
+            if (!texture) throw new Error()
+            image = await createImageBitmap(await textureBlob(texture))
             if (editor !== state || state.capeRevision !== revision) {
                 image.close()
                 return
@@ -231,12 +274,13 @@ export function createSkinSettings(document, openDialog, invoke) {
                 throw new Error()
             }
             state.images.add(image)
-            state.capeImages.set(cape.texture, image)
+            state.capeImages.set(texture, image)
             state.capeImage = image
             renderPreview(state)
         } catch {
             if (editor === state && state.capeRevision === revision) {
-                textures.delete(cape.texture)
+                state.capeTexture = undefined
+                textures.delete(texture)
                 announce(capeStatus, copy.capePreviewError, 'error')
             }
         }
@@ -244,18 +288,19 @@ export function createSkinSettings(document, openDialog, invoke) {
 
     async function loadAppearance(state) {
         state.loadingProfile = true
+        state.confirmedCapes = false
         retry.hidden = true
         announce(profileStatus)
-        if (!state.appearance) renderCapes(state)
+        if (!state.ownedCapes) renderCapes(state)
         updateControls(state)
         try {
             const accountId = state.profile.id
             const appearance = await requestOnce(pendingProfiles, accountId, () => invoke('account_appearance', { accountId }))
+            preparedPreviews.delete(accountId)
             if (editor !== state) return
-            state.appearance = appearance
-            state.activeCape = appearance.capes.find(cape => cape.active)?.id ?? ''
-            renderCapes(state)
-            void showCape(state, false)
+            state.confirmedCapes = true
+            announce(capeStatus)
+            setCapeOptions(state, appearance.capes)
             await setCurrentSkin(state, appearance.skin, true)
         } catch (error) {
             if (editor !== state) return
@@ -265,7 +310,7 @@ export function createSkinSettings(document, openDialog, invoke) {
         } finally {
             if (editor === state) {
                 state.loadingProfile = false
-                if (!state.appearance) renderCapes(state)
+                if (!state.ownedCapes) renderCapes(state)
                 if (state.selected === state.current) renderPreview(state)
                 updateControls(state)
             }
@@ -357,9 +402,12 @@ export function createSkinSettings(document, openDialog, invoke) {
         updateControls(editor)
     })
     capes.addEventListener('change', () => {
+        const state = editor
+        state.capeDraft = capes.value
         announce(capeStatus)
-        updateControls(editor)
-        void showCape(editor, true)
+        updateControls(state)
+        const cape = state.ownedCapes.find(item => item.id === state.capeDraft)
+        void showCape(state, cape, true)
     })
 
     bindAction(remember, libraryStatus, async state => {
@@ -391,6 +439,7 @@ export function createSkinSettings(document, openDialog, invoke) {
         announce(skinStatus, copy.applying)
         const png = Array.from(new Uint8Array(await entry.blob.arrayBuffer()))
         await invoke('change_account_skin', { accountId: state.profile.id, png, variant })
+        preparedPreviews.delete(state.profile.id)
         state.confirmedSkin = true
         Object.assign(state.current, { texture: null, blob: entry.blob, image: entry.image, model: variant, ready: true, failed: false })
         entry.model = variant
@@ -407,21 +456,30 @@ export function createSkinSettings(document, openDialog, invoke) {
         const capeId = capes.value || null
         announce(capeStatus, copy.applyingCape)
         await invoke('change_account_cape', { accountId: state.profile.id, capeId })
-        state.activeCape = capeId ?? ''
-        renderCapes(state)
+        preparedPreviews.delete(state.profile.id)
+        state.capeDraft = undefined
+        const updated = state.ownedCapes.map(cape => ({ ...cape, active: cape.id === capeId }))
+        setCapeOptions(state, updated)
         announce(capeStatus, copy.capeSuccess, 'success')
     })
 
     return {
         prefetch(accountId) {
-            void savedSkin(accountId).catch(() => {})
+            const { capes } = preparePreview(accountId)
+            void capes.then(({ owned, equipped }) => {
+                const cape = owned ? owned.find(item => item.active) : equipped
+                if (cape?.texture) return textureBlob(cape.texture)
+            }).catch(() => {})
+        },
+        forget(accountId) {
+            preparedPreviews.delete(accountId)
         },
         open(profile, button, onApplied) {
             const current = { name: copy.currentSkin, model: 'classic' }
             const state = {
                 profile, onApplied, current, selected: current, activeCape: '', capeRevision: 0,
                 saved: new Map(), cards: new Map(), capeImages: new Map(), images: new Set(),
-                confirmedSkin: false, loadingProfile: true, loadingLibrary: true
+                confirmedSkin: false, confirmedCapes: false, loadingProfile: true, loadingLibrary: true
             }
             editor = state
             form.reset()
@@ -438,9 +496,13 @@ export function createSkinSettings(document, openDialog, invoke) {
                 preview.clear()
                 for (const image of state.images) image.close()
             })
-            // Render the last known skin while account ownership and capes are checked.
-            void savedSkin(profile.id).then(skin => {
-                if (skin) return setCurrentSkin(state, skin, false)
+            // Start the skin and equipped cape together while ownership is refreshed.
+            const prepared = preparePreview(profile.id)
+            void prepared.skin.then(skin => setCurrentSkin(state, skin, false)).catch(() => {})
+            void prepared.capes.then(({ owned, equipped }) => {
+                if (editor !== state || state.confirmedCapes) return
+                if (owned) setCapeOptions(state, owned)
+                else return showCape(state, equipped)
             }).catch(() => {})
             void loadLibrary(state)
             void loadAppearance(state)

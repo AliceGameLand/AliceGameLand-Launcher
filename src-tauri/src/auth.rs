@@ -256,7 +256,7 @@ async fn exchange(
     client: &Client,
     client_id: String,
     microsoft_access_token: &str,
-) -> Result<(GameSession, Vec<skin::ServiceCape>)> {
+) -> Result<(GameSession, Vec<skin::Cape>)> {
     let xbox: XboxToken = read_response(
         client.post("https://user.auth.xboxlive.com/user/authenticate").json(&json!({
             "Properties": {"AuthMethod":"RPS", "SiteName":"user.auth.xboxlive.com", "RpsTicket":format!("d={microsoft_access_token}")},
@@ -301,7 +301,10 @@ async fn exchange(
         xuid: claim.xid.clone(),
         client_id,
     };
-    Ok((session, appearance.capes))
+    Ok((
+        session,
+        appearance.capes.into_iter().map(skin::Cape::from).collect(),
+    ))
 }
 
 #[tauri::command]
@@ -388,11 +391,15 @@ pub async fn microsoft_sign_in(app: AppHandle) -> Result<Profile> {
         "Microsoft 인증",
     )
     .await?;
-    let (session, _) = exchange(&client, client_id, &microsoft.access_token).await?;
-    with_store(&app, move |store| store.save(SavedAccount {
-        profile: session.profile,
-        refresh_token: microsoft.refresh_token,
-    }))
+    let (session, capes) = exchange(&client, client_id, &microsoft.access_token).await?;
+    with_store(&app, move |store| {
+        let profile = store.save(SavedAccount {
+            profile: session.profile,
+            refresh_token: microsoft.refresh_token,
+        })?;
+        let _ = store.save_capes(&profile.id, &capes);
+        Ok(profile)
+    })
     .await
 }
 
@@ -418,16 +425,27 @@ pub async fn game_session(app: &AppHandle, expected_profile: &str) -> Result<Gam
 }
 
 #[tauri::command]
-pub async fn account_skin_preview(
+pub async fn account_appearance_preview(
     app: AppHandle,
     account_id: String,
-) -> Result<Option<skin::CurrentSkin>> {
-    let account = appearance_account(&app, &account_id).await?;
-    if let Some(saved) = skin::CurrentSkin::from_profile(&account.profile) {
-        return Ok(Some(saved));
-    }
-    // Imported accounts may lack a stored texture. Resolve only their public skin.
-    skin::public_preview(&login_client()?, &account.profile.id).await
+) -> Result<skin::AppearancePreview> {
+    with_store(&app, move |store| {
+        let account = store.account(&account_id)?;
+        Ok(skin::AppearancePreview {
+            skin: skin::CurrentSkin::from_profile(&account.profile),
+            capes: store.cached_capes(&account.profile.id),
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn account_public_appearance(
+    app: AppHandle,
+    account_id: String,
+) -> Result<skin::PublicAppearance> {
+    let account = with_store(&app, move |store| store.account(&account_id)).await?;
+    skin::public_preview(&account.profile.id).await
 }
 
 #[tauri::command]
@@ -436,7 +454,7 @@ pub async fn account_appearance(app: AppHandle, account_id: String) -> Result<sk
         .try_lock()
         .map_err(|_| "Microsoft 계정을 확인 중이에요. 잠시 후 다시 시도해 주세요.")?;
     let client = login_client()?;
-    let account = appearance_account(&app, &account_id).await?;
+    let account = with_store(&app, move |store| store.account(&account_id)).await?;
     let saved_skin = skin::CurrentSkin::from_profile(&account.profile);
     let expected = account.profile.id.clone();
     let (session, capes) = refresh_session(&app, &client, account, &expected).await?;
@@ -449,7 +467,7 @@ pub async fn account_appearance(app: AppHandle, account_id: String) -> Result<sk
 
 #[tauri::command]
 pub async fn appearance_texture(texture: String) -> Result<String> {
-    skin::fetch_texture(&login_client()?, &texture).await
+    skin::fetch_texture(&texture).await
 }
 
 #[tauri::command]
@@ -462,9 +480,14 @@ pub async fn change_account_cape(
         .try_lock()
         .map_err(|_| "Microsoft 계정을 확인 중이에요. 잠시 후 다시 시도해 주세요.")?;
     let client = login_client()?;
-    let (session, capes) = appearance_session(&app, &client, &account_id).await?;
+    let (session, mut capes) = appearance_session(&app, &client, account_id).await?;
     let cape = skin::owned_cape(&capes, cape_id.as_deref())?;
-    skin::change_cape(&client, &session.access_token, cape).await
+    skin::change_cape(&client, &session.access_token, cape).await?;
+    for cape in &mut capes {
+        cape.active = Some(cape.id.as_str()) == cape_id.as_deref();
+    }
+    cache_capes(&app, &session.profile.id, &capes).await;
+    Ok(())
 }
 
 #[tauri::command]
@@ -479,7 +502,7 @@ pub async fn change_account_skin(
         .try_lock()
         .map_err(|_| "Microsoft 계정을 확인 중이에요. 잠시 후 다시 시도해 주세요.")?;
     let client = login_client()?;
-    let (session, _) = appearance_session(&app, &client, &account_id).await?;
+    let (session, _) = appearance_session(&app, &client, account_id).await?;
     let account_id = session.profile.id;
     let profile = skin::upload(&client, &session.access_token, png, variant).await?;
     if compact_uuid(&profile.id)? != account_id {
@@ -505,22 +528,25 @@ async fn cache_profile_skins(app: &AppHandle, profile: Profile) {
     }
 }
 
-async fn appearance_account(app: &AppHandle, account_id: &str) -> Result<SavedAccount> {
-    let account_id = compact_uuid(account_id)?;
-    let id = account_id.clone();
-    let account = with_store(app, move |store| store.account(&id)).await?;
-    if account.profile.id != account_id {
-        return Err("저장된 Minecraft 계정과 일치하지 않아요. 다시 로그인해 주세요.".into());
+async fn cache_capes(app: &AppHandle, account_id: &str, capes: &[skin::Cape]) {
+    // Persist the cape preview outside the system credential store.
+    let account_id = account_id.to_owned();
+    let capes = capes.to_vec();
+    if with_store(app, move |store| store.save_capes(&account_id, &capes))
+        .await
+        .is_err()
+    {
+        app.state::<crate::Launcher>()
+            .log("Could not cache Minecraft capes");
     }
-    Ok(account)
 }
 
 async fn appearance_session(
     app: &AppHandle,
     client: &Client,
-    account_id: &str,
-) -> Result<(GameSession, Vec<skin::ServiceCape>)> {
-    let account = appearance_account(app, account_id).await?;
+    account_id: String,
+) -> Result<(GameSession, Vec<skin::Cape>)> {
+    let account = with_store(app, move |store| store.account(&account_id)).await?;
     let expected = account.profile.id.clone();
     refresh_session(app, client, account, &expected).await
 }
@@ -530,7 +556,7 @@ async fn refresh_session(
     client: &Client,
     mut account: SavedAccount,
     expected_profile: &str,
-) -> Result<(GameSession, Vec<skin::ServiceCape>)> {
+) -> Result<(GameSession, Vec<skin::Cape>)> {
     let client_id = client_id()?;
     let microsoft: MicrosoftToken = read_response(
         client.post(TOKEN_ENDPOINT).form(&[
@@ -551,6 +577,7 @@ async fn refresh_session(
     if session.profile.id != expected_profile {
         return Err("저장된 Minecraft 계정과 일치하지 않아요. 다시 로그인해 주세요.".into());
     }
+    cache_capes(app, expected_profile, &capes).await;
     Ok((session, capes))
 }
 #[cfg(test)]

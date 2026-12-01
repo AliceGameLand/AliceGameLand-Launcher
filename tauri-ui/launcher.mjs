@@ -279,8 +279,14 @@ async function accountAction(button, command, args, failureTitle) {
     try {
         if (signingIn) await showView('waitingContainer')
         const profile = await core.invoke(command, args)
-        if (signingIn && profile) avatarRequests.delete(profile.id)
-        if (command === 'microsoft_sign_out') avatarRequests.delete(args.accountId)
+        if (signingIn && profile) {
+            avatarRequests.delete(profile.id)
+            skinSettings.forget(profile.id)
+        }
+        if (command === 'microsoft_sign_out') {
+            avatarRequests.delete(args.accountId)
+            skinSettings.forget(args.accountId)
+        }
         if (profile) {
             await showAuthenticated(profile, {
                 returnToSettings: previousView === 'settingsContainer',

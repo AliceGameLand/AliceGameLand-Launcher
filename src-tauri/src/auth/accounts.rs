@@ -1,6 +1,6 @@
 use std::{
     fs::{self, File},
-    io::{self, Write},
+    io::{self, BufReader, Write},
     path::{Path, PathBuf},
 };
 
@@ -8,11 +8,12 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tauri::{AppHandle, Manager};
 
-use super::{Profile, Result, SavedAccount};
+use super::{skin::Cape, Profile, Result, SavedAccount};
 
 const SERVICE: &str = "kr.dreamcraft.alicegameland.launcher";
 const LEGACY_USER: &str = "microsoft-tauri";
 const LEGACY_SIGNED_OUT: &str = "electron-account-signed-out";
+const CAPE_CACHE_LIMIT: u64 = 256 * 1024;
 
 #[derive(Clone, Deserialize, Serialize)]
 pub struct Account {
@@ -59,6 +60,19 @@ pub(super) async fn with_store<T: Send + 'static>(
     tauri::async_runtime::spawn_blocking(move || action(&store))
         .await
         .map_err(|_| "계정 저장소 작업이 중단됐어요.")?
+}
+
+fn write_json(path: &Path, value: &impl Serialize) -> io::Result<()> {
+    let parent = path
+        .parent()
+        .ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))?;
+    fs::create_dir_all(parent)?;
+    let mut file = tempfile::NamedTempFile::new_in(parent)?;
+    serde_json::to_writer(&mut file, value)?;
+    file.flush()?;
+    file.as_file().sync_all()?;
+    file.persist(path)?;
+    Ok(())
 }
 
 impl AccountStore {
@@ -123,19 +137,33 @@ impl AccountStore {
         }
     }
 
-    fn write_index(&self, index: &AccountIndex) -> io::Result<()> {
-        fs::create_dir_all(&self.profile)?;
-        let mut file = tempfile::NamedTempFile::new_in(&self.profile)?;
-        serde_json::to_writer(&mut file, index)?;
-        file.flush()?;
-        file.as_file().sync_all()?;
-        file.persist(self.profile.join("accounts.json"))?;
-        Ok(())
+    fn save_index(&self, index: &AccountIndex) -> Result<()> {
+        write_json(&self.profile.join("accounts.json"), index)
+            .map_err(|_| "계정 목록을 저장하지 못했어요.".into())
     }
 
-    fn save_index(&self, index: &AccountIndex) -> Result<()> {
-        self.write_index(index)
-            .map_err(|_| "계정 목록을 저장하지 못했어요.".into())
+    fn cape_file(&self, compact_id: &str) -> PathBuf {
+        self.profile
+            .join("cape-previews")
+            .join(format!("{compact_id}.json"))
+    }
+
+    pub(super) fn cached_capes(&self, id: &str) -> Option<Vec<Cape>> {
+        let id = compact_uuid(id).ok()?;
+        let file = File::open(self.cape_file(&id)).ok()?;
+        if file.metadata().ok()?.len() > CAPE_CACHE_LIMIT {
+            return None;
+        }
+        serde_json::from_reader(BufReader::new(file)).ok()
+    }
+
+    pub(super) fn save_capes(&self, id: &str, capes: &[Cape]) -> Result<()> {
+        let id = compact_uuid(id)?;
+        if self.cached_capes(&id).as_deref() == Some(capes) {
+            return Ok(());
+        }
+        write_json(&self.cape_file(&id), &capes)
+            .map_err(|_| "망토 미리보기를 저장하지 못했어요.".into())
     }
 
     fn stored_index(&self) -> Result<Option<AccountIndex>> {
@@ -210,7 +238,12 @@ impl AccountStore {
 
     pub(super) fn account(&self, id: &str) -> Result<SavedAccount> {
         let index = self.stored_index()?.ok_or("저장된 계정을 찾지 못했어요.")?;
-        self.read_member(&index, &compact_uuid(id)?)
+        let id = compact_uuid(id)?;
+        let account = self.read_member(&index, &id)?;
+        if account.profile.id != id {
+            return Err("저장된 Minecraft 계정과 일치하지 않아요. 다시 로그인해 주세요.".into());
+        }
+        Ok(account)
     }
 
     pub(super) fn select(&self, id: &str) -> Result<Profile> {
@@ -251,6 +284,7 @@ impl AccountStore {
             self.save_index(&previous)?;
             return Err(error);
         }
+        let _ = fs::remove_file(self.cape_file(&id));
         Ok(active)
     }
 }
@@ -359,6 +393,15 @@ mod tests {
         assert!(store.read_credential(None).unwrap().is_none());
         store.save(account(second, "Second")).unwrap();
         store.save(account(second, "Updated")).unwrap();
+        let first_capes: Vec<Cape> = serde_json::from_value(serde_json::json!([{
+            "id": "fixture-cape", "name": "Fixture", "texture": "c".repeat(64), "active": true
+        }]))
+        .unwrap();
+        store.save_capes(first, &first_capes).unwrap();
+        store.save_capes(second, &[]).unwrap();
+        assert!(store.cached_capes(first).as_deref() == Some(first_capes.as_slice()));
+        assert!(store.cached_capes(second).unwrap().is_empty());
+        assert!(store.cached_capes("../outside").is_none());
 
         assert_eq!(store.list().unwrap().len(), 2);
         assert_eq!(store.account(first).unwrap().profile.name, "First");
@@ -371,7 +414,9 @@ mod tests {
         assert_eq!(store.remove(second).unwrap().unwrap().id, first);
         assert!(store.read_credential(Some(second)).unwrap().is_none());
         assert!(store.account(second).is_err());
+        assert!(store.cached_capes(second).is_none());
         assert!(store.remove(first).unwrap().is_none());
+        assert!(store.cached_capes(first).is_none());
         assert!(store.selected().unwrap().is_none());
         assert!(store.list().unwrap().is_empty());
     }
