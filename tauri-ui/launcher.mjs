@@ -125,6 +125,7 @@ function openDialog(panel, restoreFocus, cancel, onDismiss) {
     }
     function onKey(event) {
         if (event.key === 'Escape') {
+            if (event.target.matches?.('[role="combobox"][aria-expanded="true"]')) return
             event.preventDefault()
             if (!cancel.disabled) dismiss()
         } else if (event.key === 'Tab') {

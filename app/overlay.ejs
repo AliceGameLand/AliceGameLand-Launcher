@@ -65,7 +65,6 @@
         data-profile-error="<%= lang('skin.profileError') %>"
         data-texture-error="<%= lang('skin.textureError') %>"
         data-library-error="<%= lang('skin.libraryError') %>"
-        data-library-saved="<%= lang('skin.librarySaved') %>"
         data-no-cape="<%= lang('skin.noCape') %>"
         data-unnamed-cape="<%= lang('skin.unnamedCape') %>"
         data-equipped="<%= lang('skin.equipped') %>"
@@ -90,19 +89,17 @@
                     <section class="skin-preview-column" aria-label="<%= lang('skin.preview') %>">
                         <div class="skin-stage">
                             <div id="skinPreview" class="skin-change-preview" tabindex="0" data-dialog-focus
-                                role="group" aria-label="<%= lang('skin.preview') %>" aria-describedby="skinRotateHint skinRotateKeys">
+                                role="group" aria-label="<%= lang('skin.preview') %>" aria-describedby="skinRotateKeys">
                                 <div id="skinPreviewFigure" aria-hidden="true"></div>
                                 <span id="skinPreviewState"></span>
                             </div>
                             <div class="skin-view-controls">
-                                <p id="skinRotateHint"><%= lang('skin.rotateHint') %></p>
                                 <span id="skinRotateKeys" hidden><%= lang('skin.rotateKeys') %></span>
                                 <button id="skinResetView" class="quiet-button" type="button"><%= lang('skin.resetView') %></button>
                             </div>
                         </div>
                         <div class="skin-model-controls">
-                            <span id="skinModelsLabel" aria-hidden="true"><%= lang('skin.model') %></span>
-                            <fieldset id="skinModels" aria-labelledby="skinModelsLabel" aria-describedby="skinLegacyNote">
+                            <fieldset id="skinModels" aria-label="<%= lang('skin.model') %>" aria-describedby="skinLegacyNote">
                                 <label><input type="radio" name="skinModel" value="classic" checked> <%= lang('skin.classic') %></label>
                                 <label><input id="skinSlim" type="radio" name="skinModel" value="slim"> <%= lang('skin.slim') %></label>
                             </fieldset>
@@ -121,7 +118,6 @@
                         </div>
                         <div id="skinLibraryGrid" class="skin-library-grid"></div>
                         <div class="skin-library-actions">
-                            <button id="skinRememberCurrent" class="quiet-button" type="button" hidden><%= lang('skin.rememberCurrent') %></button>
                             <button id="skinRemoveSaved" class="quiet-button" type="button" hidden><%= lang('skin.removeSaved') %></button>
                         </div>
                         <p id="skinLibraryStatus" class="skin-status" role="status"></p>
@@ -129,9 +125,19 @@
                 </div>
                 <div class="skin-dialog-footer">
                     <div class="skin-cape-controls">
-                        <label for="skinCapeSelect"><%= lang('skin.cape') %></label>
+                        <span id="skinCapeLabel"><%= lang('skin.cape') %></span>
                         <div class="skin-cape-picker">
-                            <select id="skinCapeSelect" disabled></select>
+                            <div class="skin-cape-dropdown">
+                                <button id="skinCapeSelect" type="button" role="combobox" aria-expanded="false"
+                                    aria-labelledby="skinCapeLabel skinCapeValue" aria-controls="skinCapeOptions" disabled>
+                                    <canvas width="10" height="16" aria-hidden="true" hidden></canvas>
+                                    <span id="skinCapeValue"></span>
+                                    <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+                                        <path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                                    </svg>
+                                </button>
+                                <ul id="skinCapeOptions" role="listbox" aria-labelledby="skinCapeLabel" hidden></ul>
+                            </div>
                             <button id="skinCapeApply" class="quiet-button" type="button" disabled><%= lang('skin.applyCape') %></button>
                         </div>
                         <p id="skinCapeStatus" class="skin-status" role="status"></p>

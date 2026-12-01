@@ -1,6 +1,7 @@
 /* global createImageBitmap */
 import { createSkinPreview, decodeSkin, drawThumbnail } from './skin-preview.mjs'
 import { skinLibrary } from './skin-library.mjs'
+import { createCapePicker } from './cape-picker.mjs'
 
 const maxStoredTextures = 48
 const maxTextureBytes = 1024 * 1024
@@ -34,7 +35,6 @@ export function createSkinSettings(document, openDialog, invoke) {
     const gallery = byId('skinLibraryGrid')
     const file = byId('skinFile')
     const pick = byId('skinPickFile')
-    const remember = byId('skinRememberCurrent')
     const remove = byId('skinRemoveSaved')
     const close = byId('skinChangeClose')
     const apply = byId('skinChangeApply')
@@ -51,6 +51,13 @@ export function createSkinSettings(document, openDialog, invoke) {
     const storedBlobs = new WeakSet()
     let textureCache
     let editor
+    const capePicker = createCapePicker(capes, byId('skinCapeOptions'), texture => loadCapeImage(editor, texture), value => {
+        const state = editor
+        state.capeDraft = value
+        announce(capeStatus)
+        updateControls(state)
+        void showCape(state, state.ownedCapes.find(item => item.id === value), true)
+    })
 
     function updateControls(state) {
         const { selected, current, busy, loadingProfile } = state
@@ -68,11 +75,10 @@ export function createSkinSettings(document, openDialog, invoke) {
         byId('skinLegacyNote').hidden = !legacy
         reset.disabled = !canView
         apply.disabled = busy || !image || alreadyApplied || loadingProfile
-        remember.hidden = selected !== current || !current.image || state.remembered === current.blob
-        remember.disabled = busy || !storeReady || loadingProfile
         remove.hidden = selected.id == null || selected === current
         remove.disabled = busy
         capes.disabled = busy || !state.ownedCapes?.length
+        if (capes.disabled) capePicker.close()
         applyCape.disabled = capes.disabled || !state.confirmedCapes || capes.value === state.activeCape
         retry.disabled = loadingProfile || busy
     }
@@ -269,23 +275,18 @@ export function createSkinSettings(document, openDialog, invoke) {
         const empty = owned ? (owned.length ? copy.noCape : copy.noOwnedCapes)
             : (state.loadingProfile ? copy.loading : copy.capeUnavailable)
         const entries = [{ id: '', name: empty }, ...(owned ?? [])]
-        capes.replaceChildren(...entries.map(entry => {
-            const option = document.createElement('option')
-            option.value = entry.id
+        capePicker.setOptions(entries.map(entry => {
             const name = entry.name || copy.unnamedCape
-            option.textContent = entry.id && entry.id === state.activeCape
-                ? name + ' (' + copy.equipped + ')'
-                : name
-            return option
-        }))
-        capes.value = state.capeDraft ?? state.activeCape
+            return { ...entry, name: entry.active ? name + ' (' + copy.equipped + ')' : name }
+        }), state.capeDraft ?? state.activeCape)
     }
 
     function setCapeOptions(state, owned) {
         const previous = state.ownedCapes
         const sameOptions = previous?.length === owned.length && owned.every((cape, index) => {
             const before = previous[index]
-            return cape.id === before.id && cape.name === before.name && cape.active === before.active
+            return cape.id === before.id && cape.name === before.name &&
+                cape.active === before.active && cape.texture === before.texture
         })
         state.ownedCapes = owned
         state.activeCape = owned.find(cape => cape.active)?.id ?? ''
@@ -300,24 +301,14 @@ export function createSkinSettings(document, openDialog, invoke) {
         for (const cape of nearby) void textureBlob(cape.texture).catch(() => {})
     }
 
-    async function showCape(state, cape, revealBack = false) {
-        if (revealBack && cape) preview.showBack()
-        const texture = cape?.texture ?? null
-        if (state.capeTexture === texture && (texture || !cape)) return
-        state.capeTexture = texture
-        const revision = ++state.capeRevision
-        let image = state.capeImages.get(texture)
-        state.capeImage = image ?? null
-        renderPreview(state)
-        if (!cape || image) return
-
-        try {
-            if (!texture) throw new Error()
-            const blob = await textureBlob(texture)
-            image = await createImageBitmap(blob)
-            if (editor !== state || state.capeRevision !== revision) {
+    function loadCapeImage(state, texture) {
+        const previous = state.capeImages.get(texture)
+        if (previous) return previous
+        const request = textureBlob(texture).then(async blob => {
+            const image = await createImageBitmap(blob)
+            if (editor !== state) {
                 image.close()
-                return
+                return null
             }
             const resolution = Math.max(1, image.width / 64)
             if (!Number.isInteger(resolution) || image.width < 22 || image.height < 17 * resolution) {
@@ -326,14 +317,40 @@ export function createSkinSettings(document, openDialog, invoke) {
             }
             rememberTexture(texture, blob)
             state.images.add(image)
-            state.capeImages.set(texture, image)
+            return image
+        }).catch(async error => {
+            state.capeImages.delete(texture)
+            if (editor === state) await forgetTexture(texture)
+            throw error
+        })
+        state.capeImages.set(texture, request)
+        return request
+    }
+
+    async function showCape(state, cape, revealBack = false) {
+        if (revealBack && cape) preview.showBack()
+        const texture = cape?.texture ?? null
+        if (state.capeTexture === texture && (texture || !cape)) return
+        state.capeTexture = texture
+        const revision = ++state.capeRevision
+        if (!cape) {
+            state.capeImage = null
+            renderPreview(state)
+            return
+        }
+
+        try {
+            if (!texture) throw new Error()
+            const image = await loadCapeImage(state, texture)
+            if (editor !== state || state.capeRevision !== revision) return
             state.capeImage = image
             renderPreview(state)
         } catch {
             if (editor !== state || state.capeRevision !== revision) return
             state.capeTexture = undefined
-            await forgetTexture(texture)
-            if (editor === state && state.capeRevision === revision) announce(capeStatus, copy.capePreviewError, 'error')
+            state.capeImage = null
+            renderPreview(state)
+            announce(capeStatus, copy.capePreviewError, 'error')
         }
     }
 
@@ -452,30 +469,10 @@ export function createSkinSettings(document, openDialog, invoke) {
         renderPreview(editor)
         updateControls(editor)
     })
-    capes.addEventListener('change', () => {
-        const state = editor
-        state.capeDraft = capes.value
-        announce(capeStatus)
-        updateControls(state)
-        const cape = state.ownedCapes.find(item => item.id === state.capeDraft)
-        void showCape(state, cape, true)
-    })
-
-    bindAction(remember, libraryStatus, async state => {
-        const current = state.current
-        const name = state.profile.name
-        const id = await skinLibrary.add(name, current.blob, current.model).catch(() => { throw copy.libraryError })
-        state.saved.set(id, { id, name, blob: current.blob, model: current.model, image: current.image, ready: true })
-        state.remembered = current.blob
-        announce(libraryStatus, copy.librarySaved, 'success')
-        renderGallery(state)
-    })
-
     bindAction(remove, libraryStatus, async state => {
         const entry = state.selected
         await skinLibrary.remove(entry.id).catch(() => { throw copy.libraryError })
         state.saved.delete(entry.id)
-        if (state.remembered === entry.blob) state.remembered = null
         if (![state.current, ...state.saved.values()].some(item => item.image === entry.image)) {
             state.images.delete(entry.image)
             entry.image?.close()
@@ -544,6 +541,7 @@ export function createSkinSettings(document, openDialog, invoke) {
             renderPreview(state)
             openDialog(panel, button, close, () => {
                 editor = null
+                capePicker.close()
                 preview.clear()
                 for (const image of state.images) image.close()
             })
