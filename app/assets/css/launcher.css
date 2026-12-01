@@ -585,12 +585,19 @@ input { caret-color: var(--blue); accent-color: var(--blue); }
 #overlayContainer #launchFailureContent { max-height: calc(100dvh - var(--frame-height) - 40px); overflow: auto; }
 #overlayContainer #skinChangeContent { width: min(100%, 850px); animation: none; }
 #overlayContainer #skinChangeTitle { margin: 0; }
-#skinChangeAccount { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
 .skin-dialog-content, #skinChangeForm { display: flex; flex-direction: column; min-height: 0; }
 .skin-dialog-content { max-height: calc(100dvh - var(--frame-height) - 88px); }
 .skin-dialog-heading { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 8px 16px; }
-.skin-dialog-identity { display: flex; min-width: 0; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; }
-#skinChangeClose { flex: none; min-height: 36px; }
+#skinChangeClose {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 36px;
+    min-height: 36px;
+    padding: 0;
+    background: var(--paper);
+}
+#skinChangeClose:hover:enabled { background: var(--rail); }
 #skinChangeForm { margin: 12px 0 0; }
 .skin-change-layout {
     display: grid;
@@ -636,7 +643,7 @@ input { caret-color: var(--blue); accent-color: var(--blue); }
 .skin-view-controls button, .skin-library-actions button, #skinReloadAppearance { min-height: 32px; padding: 5px 8px; }
 #skinChangeContent button:disabled { color: var(--muted); }
 #skinPickFile, #skinCapeApply { flex: none; color: var(--blue); }
-#skinLegacyNote, #skinLibraryEmpty { margin-top: 6px; color: var(--muted); font-size: 13px; }
+#skinLegacyNote { margin-top: 6px; color: var(--muted); font-size: 13px; }
 .skin-model-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; margin-top: 8px; }
 .skin-model-controls > span, .skin-cape-controls > label { font-weight: 650; }
 #skinModels { display: flex; flex-wrap: wrap; gap: 0 12px; min-width: 0; margin: 0; padding: 0; border: 0; }

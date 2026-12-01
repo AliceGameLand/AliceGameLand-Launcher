@@ -76,23 +76,27 @@
         data-cape-success="<%= lang('skin.capeSuccess') %>">
         <div class="skin-dialog-content">
             <header class="skin-dialog-heading">
-                <div class="skin-dialog-identity">
-                    <h2 id="skinChangeTitle"><%= lang('skin.title') %></h2>
-                    <p id="skinChangeAccount"></p>
-                </div>
-                <button id="skinChangeClose" class="quiet-button" type="button"><%= lang('skin.close') %></button>
+                <h2 id="skinChangeTitle"><%= lang('skin.title') %></h2>
+                <span id="skinChangeAccount" hidden></span>
+                <button id="skinChangeClose" class="quiet-button" type="button"
+                    aria-label="<%= lang('skin.close') %>" title="<%= lang('skin.close') %>">
+                    <svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" focusable="false">
+                        <path d="m4 4 8 8m0-8-8 8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+                    </svg>
+                </button>
             </header>
             <form id="skinChangeForm">
                 <div class="skin-change-layout">
                     <section class="skin-preview-column" aria-label="<%= lang('skin.preview') %>">
                         <div class="skin-stage">
                             <div id="skinPreview" class="skin-change-preview" tabindex="0" data-dialog-focus
-                                role="group" aria-label="<%= lang('skin.preview') %>" aria-describedby="skinRotateHint">
+                                role="group" aria-label="<%= lang('skin.preview') %>" aria-describedby="skinRotateHint skinRotateKeys">
                                 <div id="skinPreviewFigure" aria-hidden="true"></div>
                                 <span id="skinPreviewState"></span>
                             </div>
                             <div class="skin-view-controls">
                                 <p id="skinRotateHint"><%= lang('skin.rotateHint') %></p>
+                                <span id="skinRotateKeys" hidden><%= lang('skin.rotateKeys') %></span>
                                 <button id="skinResetView" class="quiet-button" type="button"><%= lang('skin.resetView') %></button>
                             </div>
                         </div>
@@ -116,7 +120,6 @@
                             <button id="skinReloadAppearance" class="quiet-button" type="button" hidden><%= lang('skin.reload') %></button>
                         </div>
                         <div id="skinLibraryGrid" class="skin-library-grid"></div>
-                        <p id="skinLibraryEmpty" hidden><%= lang('skin.emptyLibrary') %></p>
                         <div class="skin-library-actions">
                             <button id="skinRememberCurrent" class="quiet-button" type="button" hidden><%= lang('skin.rememberCurrent') %></button>
                             <button id="skinRemoveSaved" class="quiet-button" type="button" hidden><%= lang('skin.removeSaved') %></button>

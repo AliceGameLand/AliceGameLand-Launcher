@@ -32,7 +32,6 @@ export function createSkinSettings(document, openDialog, invoke) {
     const previewState = byId('skinPreviewState')
     const reset = byId('skinResetView')
     const gallery = byId('skinLibraryGrid')
-    const emptyLibrary = byId('skinLibraryEmpty')
     const file = byId('skinFile')
     const pick = byId('skinPickFile')
     const remember = byId('skinRememberCurrent')
@@ -130,7 +129,6 @@ export function createSkinSettings(document, openDialog, invoke) {
             return button
         })
         gallery.replaceChildren(...buttons)
-        emptyLibrary.hidden = state.loadingLibrary || state.saved.size > 0
         state.cards.get(focused)?.focus({ preventScroll: true })
         updateControls(state)
     }

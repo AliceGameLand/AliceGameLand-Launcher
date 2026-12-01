@@ -21,7 +21,7 @@ SETTINGS: Seven labeled line icons, one selected navigation surface and a divide
 
 ASSETS: Keep the existing garden, mascot and bundled fonts. This refinement adds no raster asset or library; navigation symbols are small source-authored SVG geometry.
 
-ACCOUNT APPEARANCE: Each Tauri account row opens the ivory dialog for that account. Group rotation controls with the preview and keep the arm model on one line below it. Use a flat thumbnail grid for the local library with an outline on the selected skin. Show the account name and Close in the heading, and keep the cape picker and apply actions in the footer. Render the skin and equipped cape while the current profile loads. Show the last verified cape list for preview and enable applying a cape when ownership is confirmed. Keep the preview visible beside a scrolling library when space allows, stack the columns in narrow windows, and restore focus to the account row on close.
+ACCOUNT APPEARANCE: Each Tauri account row opens the ivory dialog for that account. Group rotation controls with the preview and keep the arm model on one line below it. Use a flat thumbnail grid for the local library with an outline on the selected skin. Keep the title and close icon in the heading, with the account name available to assistive technology. Keep the cape picker and apply actions in the footer. Render the skin and equipped cape while the current profile loads. Show the last verified cape list for preview and enable applying a cape when ownership is confirmed. Keep the preview visible beside a scrolling library when space allows, stack the columns in narrow windows, and restore focus to the account row on close.
 
 FORM: User-selected garden guidebook. Code-led Operate surface.
 
