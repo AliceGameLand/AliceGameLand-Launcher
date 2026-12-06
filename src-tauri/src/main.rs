@@ -24,7 +24,7 @@ use std::{
     fs::{self, OpenOptions},
     io::Write,
     path::PathBuf,
-    sync::Mutex,
+    sync::{Mutex, RwLock},
     time::{SystemTime, UNIX_EPOCH},
 };
 
@@ -36,7 +36,7 @@ use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
 struct Launcher {
-    servers: Vec<Server>,
+    servers: RwLock<Vec<Server>>,
     preferences_path: PathBuf,
     preferences: Mutex<Preferences>,
     server_visibility: tokio::sync::Mutex<Option<Policy>>,
@@ -70,8 +70,22 @@ impl Launcher {
     }
 
     async fn can_use_server(&self, profile_id: &str, server_id: &str) -> bool {
-        self.servers.iter().any(|server| server.id == server_id)
-            && Policy::allows_public_or_group(self.server_visibility.lock().await.as_ref(), profile_id, server_id)
+        let visibility = self.server_visibility.lock().await;
+        Policy::allows_public_or_group(visibility.as_ref(), profile_id, server_id)
+            && self
+                .servers
+                .read()
+                .is_ok_and(|servers| servers.iter().any(|server| server.id == server_id))
+    }
+
+    fn server(&self, server_id: &str) -> Result<Server, String> {
+        self.servers
+            .read()
+            .map_err(|_| "서버 목록을 읽지 못했어요.")?
+            .iter()
+            .find(|server| server.id == server_id)
+            .cloned()
+            .ok_or_else(|| "서버를 찾지 못했어요.".into())
     }
 
     fn data_directory(&self) -> Result<PathBuf, String> {
@@ -84,12 +98,8 @@ impl Launcher {
             .ok_or_else(|| "게임 데이터 폴더를 찾지 못했어요.".into())
     }
 
-    async fn instance(&self, app: AppHandle, server_id: &str) -> Result<(&Server, PathBuf), String> {
-        let server = self
-            .servers
-            .iter()
-            .find(|server| server.id == server_id)
-            .ok_or("서버를 찾지 못했어요.")?;
+    async fn instance(&self, app: AppHandle, server_id: &str) -> Result<(Server, PathBuf), String> {
+        let server = self.server(server_id)?;
         let profile = auth::account_profile(app).await?.ok_or("Microsoft 계정에 로그인해 주세요.")?;
         let root = self.data_directory()?;
         let relative = account_instance::directory(&root, &server.id, &profile.id).map_err(|error| error.to_string())?;
@@ -106,7 +116,7 @@ impl Launcher {
             .servers
             .into_iter()
             .find(|server| server.id == server_id)
-            .unwrap_or_else(|| server.clone());
+            .unwrap_or(server);
         Ok((server, instance))
     }
 }
@@ -158,13 +168,30 @@ async fn launcher_snapshot(
         .ok_or("Microsoft 계정에 로그인해 주세요.")?;
     let mut visibility = launcher.server_visibility.lock().await;
     if refresh_visibility.unwrap_or(true) {
+        let distribution_path = launcher.preferences_path.with_file_name("distribution.json");
+        let refresh_distribution = tauri::async_runtime::spawn_blocking(move || {
+            Distribution::refresh_for_home(&distribution_path)
+        });
         let cache = launcher.preferences_path.with_file_name("server-visibility.json");
         let previous = visibility.clone();
         *visibility = tauri::async_runtime::spawn_blocking(move || Policy::refresh(&cache, previous))
             .await
             .map_err(|_| "서버 표시 설정을 불러오지 못했어요.")?;
+        match refresh_distribution.await {
+            Ok(Ok(distribution)) => {
+                *launcher
+                    .servers
+                    .write()
+                    .map_err(|_| "서버 목록을 갱신하지 못했어요.")? = distribution.servers;
+            }
+            _ => launcher.log("Could not refresh the server list"),
+        }
     }
-    let servers: Vec<Server> = launcher.servers.iter()
+    let servers: Vec<Server> = launcher
+        .servers
+        .read()
+        .map_err(|_| "서버 목록을 읽지 못했어요.")?
+        .iter()
         .filter(|server| Policy::allows_public_or_group(visibility.as_ref(), &profile.id, &server.id))
         .cloned()
         .collect();
@@ -215,11 +242,7 @@ async fn server_status(
     server_id: String,
     launcher: State<'_, Launcher>,
 ) -> Result<Option<status::Players>, String> {
-    let server = launcher
-        .servers
-        .iter()
-        .find(|server| server.id == server_id)
-        .ok_or("서버를 찾지 못했어요.")?;
+    let server = launcher.server(&server_id)?;
     Ok(status::query(&server.address).await)
 }
 
@@ -327,11 +350,7 @@ struct MemoryStatus {
 
 #[tauri::command]
 fn java_settings(server_id: String, launcher: State<'_, Launcher>) -> Result<JavaSettings, String> {
-    let server = launcher
-        .servers
-        .iter()
-        .find(|server| server.id == server_id)
-        .ok_or("서버를 찾지 못했어요.")?;
+    let server = launcher.server(&server_id)?;
     let (_, options) = launcher
         .preferences
         .lock()
@@ -381,11 +400,7 @@ fn save_game_settings(
     }
     let java = match java {
         Some(change) => {
-            let server = launcher
-                .servers
-                .iter()
-                .find(|server| server.id == change.server_id)
-                .ok_or("서버를 찾지 못했어요.")?;
+            let server = launcher.server(&change.server_id)?;
             let (min, max) = change.options.effective_heap(server.recommended_heap());
             let (min, max) = (heap_megabytes(&min), heap_megabytes(&max));
             if !matches!((min, max), (Some(min), Some(max)) if min > 0 && max >= min) {
@@ -673,7 +688,7 @@ fn main() {
                 .map_err(std::io::Error::other)?;
             let preferences = Preferences::load(&preferences_path, &data_root)?;
             let launcher = Launcher {
-                servers: distribution.servers,
+                servers: RwLock::new(distribution.servers),
                 preferences_path,
                 preferences: Mutex::new(preferences),
                 server_visibility: tokio::sync::Mutex::new(None),

@@ -160,11 +160,11 @@ mod tests {
             distro
                 .servers
                 .iter()
-                .filter(|server| policy.allows(id, &server.id))
+                .filter(|server| Policy::allows_public_or_group(Some(&policy), id, &server.id))
                 .map(|server| server.id.as_str())
                 .collect::<Vec<_>>()
         };
-        assert_eq!(visible(ADMIN).len(), 7);
+        assert_eq!(visible(ADMIN).len(), 8);
         assert!(policy.allows(ADMIN, "future-server"));
         for id in [ADMIN, BURCOMPANY, HEYAN, "44444444444444448444444444444444"] {
             assert!(Policy::allows_public_or_group(Some(&policy), id, "AliceSnowVillage-26.2"));
@@ -176,7 +176,8 @@ mod tests {
             [
                 "AliceDiamond-26.2",
                 "AliceVrMinigames-26.2",
-                "BurcomPvP-26.3"
+                "BurcomPvP-26.3",
+                "AliceSnowVillage-26.2"
             ]
         );
         let heyan_servers = [
@@ -184,10 +185,11 @@ mod tests {
             "AliceGameLand-26.2",
             "AliceCrimeScene-26.2",
             "AliceCrimeScene2-26.2",
+            "AliceSnowVillage-26.2",
         ];
         assert_eq!(visible(HEYAN), heyan_servers);
         assert_eq!(visible("a0bc24d3c19d40c394a74a8c730adfbc"), heyan_servers);
-        assert!(visible("44444444444444448444444444444444").is_empty());
+        assert_eq!(visible("44444444444444448444444444444444"), ["AliceSnowVillage-26.2"]);
     }
 
     fn serve(status: &str, body: &str) -> String {

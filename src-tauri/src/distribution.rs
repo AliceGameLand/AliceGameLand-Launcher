@@ -3,9 +3,13 @@ use std::{
     fs,
     io::{Read, Write},
     path::{Path, PathBuf},
+    time::Duration,
 };
 
-use reqwest::{blocking::Client, Url};
+use reqwest::{
+    blocking::{Client, RequestBuilder},
+    Url,
+};
 use semver::Version;
 use serde::{Deserialize, Serialize};
 
@@ -156,10 +160,18 @@ impl Distribution {
     }
 
     pub fn refresh(client: &Client, path: &Path) -> Result<Self> {
+        Self::refresh_from(path, client.get(REMOTE))
+    }
+
+    pub fn refresh_for_home(path: &Path) -> Result<Self> {
+        let client = artifacts::client()?;
+        Self::refresh_from(path, client.get(REMOTE).timeout(Duration::from_secs(5)))
+    }
+
+    fn refresh_from(path: &Path, request: RequestBuilder) -> Result<Self> {
         let remote = (|| -> Result<_> {
             let mut raw = Vec::new();
-            client
-                .get(REMOTE)
+            request
                 .send()?
                 .error_for_status()?
                 .take(MANIFEST_LIMIT + 1)
@@ -371,6 +383,50 @@ fn maven_path(id: &str) -> Result<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::net::TcpListener;
+
+    #[test]
+    fn refresh_downloads_the_server_list_before_any_game_runs() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("distribution.json");
+        let mut cached: serde_json::Value = serde_json::from_str(BUNDLED).unwrap();
+        cached["servers"]
+            .as_array_mut()
+            .unwrap()
+            .retain(|server| server["id"] != "AliceSnowVillage-26.2");
+        fs::write(&path, serde_json::to_vec(&cached).unwrap()).unwrap();
+        assert!(!Distribution::local(&path)
+            .unwrap()
+            .servers
+            .iter()
+            .any(|server| server.id == "AliceSnowVillage-26.2"));
+
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let url = format!("http://{}/distribution.json", listener.local_addr().unwrap());
+        let response = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            stream.read(&mut [0; 1024]).unwrap();
+            write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                BUNDLED.len()
+            )
+            .unwrap();
+            stream.write_all(BUNDLED.as_bytes()).unwrap();
+        });
+        let client = Client::builder()
+            .no_proxy()
+            .timeout(Duration::from_secs(5))
+            .build()
+            .unwrap();
+        let refreshed = Distribution::refresh_from(&path, client.get(url)).unwrap();
+        response.join().unwrap();
+        assert!(refreshed
+            .servers
+            .iter()
+            .any(|server| server.id == "AliceSnowVillage-26.2"));
+        assert_eq!(fs::read(&path).unwrap(), BUNDLED.as_bytes());
+    }
 
     #[test]
     fn stale_cache_cannot_hide_servers_from_the_newer_bundled_list() {
@@ -381,13 +437,13 @@ mod tests {
         cache["servers"]
             .as_array_mut()
             .unwrap()
-            .retain(|server| server["id"] != "AliceCrimeScene2-26.2");
+            .retain(|server| server["id"] != "AliceSnowVillage-26.2");
         fs::write(&path, serde_json::to_vec(&cache).unwrap()).unwrap();
         assert!(Distribution::local(&path)
             .unwrap()
             .servers
             .iter()
-            .any(|server| server.id == "AliceCrimeScene2-26.2"));
+            .any(|server| server.id == "AliceSnowVillage-26.2"));
 
         let bundled = Distribution::parse(BUNDLED.as_bytes()).unwrap();
         let mut newer = Version::parse(&bundled.version).unwrap();
