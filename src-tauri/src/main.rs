@@ -71,12 +71,7 @@ impl Launcher {
 
     async fn can_use_server(&self, profile_id: &str, server_id: &str) -> bool {
         self.servers.iter().any(|server| server.id == server_id)
-            && self
-                .server_visibility
-                .lock()
-                .await
-                .as_ref()
-                .is_some_and(|policy| policy.allows(profile_id, server_id))
+            && Policy::allows_public_or_group(self.server_visibility.lock().await.as_ref(), profile_id, server_id)
     }
 
     fn data_directory(&self) -> Result<PathBuf, String> {
@@ -169,17 +164,10 @@ async fn launcher_snapshot(
             .await
             .map_err(|_| "서버 표시 설정을 불러오지 못했어요.")?;
     }
-    let servers: Vec<Server> = visibility
-        .as_ref()
-        .map(|policy| {
-            launcher
-                .servers
-                .iter()
-                .filter(|server| policy.allows(&profile.id, &server.id))
-                .cloned()
-                .collect()
-        })
-        .unwrap_or_default();
+    let servers: Vec<Server> = launcher.servers.iter()
+        .filter(|server| Policy::allows_public_or_group(visibility.as_ref(), &profile.id, &server.id))
+        .cloned()
+        .collect();
     let preferences = launcher
         .preferences
         .lock()

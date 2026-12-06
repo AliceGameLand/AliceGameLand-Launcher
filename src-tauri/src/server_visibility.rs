@@ -50,6 +50,13 @@ struct Manifest {
 pub struct Policy(HashMap<String, Group>);
 
 impl Policy {
+    pub fn allows_public_or_group(policy: Option<&Self>, profile_id: &str, server_id: &str) -> bool {
+        if server_id == "AliceSnowVillage-26.2" {
+            return normalize_uuid(profile_id).is_some();
+        }
+        policy.is_some_and(|p| p.allows(profile_id, server_id))
+    }
+
     pub fn allows(&self, profile_id: &str, server_id: &str) -> bool {
         normalize_uuid(profile_id)
             .and_then(|id| self.0.get(&id))
@@ -159,6 +166,11 @@ mod tests {
         };
         assert_eq!(visible(ADMIN).len(), 7);
         assert!(policy.allows(ADMIN, "future-server"));
+        for id in [ADMIN, BURCOMPANY, HEYAN, "44444444444444448444444444444444"] {
+            assert!(Policy::allows_public_or_group(Some(&policy), id, "AliceSnowVillage-26.2"));
+            assert!(Policy::allows_public_or_group(None, id, "AliceSnowVillage-26.2"));
+        }
+        assert!(!Policy::allows_public_or_group(None, HEYAN, "AliceDiamond-26.2"));
         assert_eq!(
             visible(BURCOMPANY),
             [
