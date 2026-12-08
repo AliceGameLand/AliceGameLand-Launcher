@@ -10,6 +10,16 @@ use serde::{Deserialize, Serialize};
 
 use crate::{artifacts, distribution::Server};
 
+pub fn directory(root: &Path, server_id: &str) -> artifacts::Result<PathBuf> {
+    if !root.is_absolute() || !artifacts::safe_segment(server_id) {
+        return Err("게임 폴더 경로를 확인할 수 없어요.".into());
+    }
+    let relative = Path::new("instances").join(server_id);
+    fs::create_dir_all(root)?;
+    artifacts::canonical_target(&root.canonicalize()?, &relative.join("options.txt"))?;
+    Ok(relative)
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum InstanceFolder {
@@ -338,6 +348,28 @@ pub fn select_shader(instance: &Path, shader: Option<&str>) -> artifacts::Result
 mod tests {
     use super::*;
     use crate::distribution::Distribution;
+
+    #[test]
+    fn reuses_the_server_instance_and_preserves_legacy_account_files() -> artifacts::Result<()> {
+        let root = tempfile::tempdir()?;
+        let server = "AliceGameLand-26.2";
+        let shared = root.path().join("instances").join(server);
+        let legacy = root
+            .path()
+            .join("account-instances/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb-AliceGameLand-26.2");
+        fs::create_dir_all(&shared)?;
+        fs::create_dir_all(&legacy)?;
+        fs::write(shared.join("options.txt"), "guiScale:3")?;
+        fs::write(legacy.join("options.txt"), "guiScale:2")?;
+
+        let instance = root.path().join(directory(root.path(), server)?);
+        assert_eq!(instance, shared);
+        assert_eq!(fs::read_to_string(instance.join("options.txt"))?, "guiScale:3");
+        assert_eq!(fs::read_to_string(legacy.join("options.txt"))?, "guiScale:2");
+        assert!(!root.path().join("account-instances/owners").exists());
+        assert!(directory(root.path(), "../escape").is_err());
+        Ok(())
+    }
 
     #[test]
     fn lists_managed_mods_separately_from_user_files() {

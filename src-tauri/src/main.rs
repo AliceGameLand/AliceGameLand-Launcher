@@ -8,7 +8,6 @@ mod artifacts;
 mod auth;
 mod distribution;
 mod game;
-mod account_instance;
 mod instance_settings;
 mod java;
 mod minecraft;
@@ -100,9 +99,12 @@ impl Launcher {
 
     async fn instance(&self, app: AppHandle, server_id: &str) -> Result<(Server, PathBuf), String> {
         let server = self.server(server_id)?;
-        let profile = auth::account_profile(app).await?.ok_or("Microsoft 계정에 로그인해 주세요.")?;
+        auth::account_profile(app)
+            .await?
+            .ok_or("Microsoft 계정에 로그인해 주세요.")?;
         let root = self.data_directory()?;
-        let relative = account_instance::directory(&root, &server.id, &profile.id).map_err(|error| error.to_string())?;
+        let relative =
+            instance_settings::directory(&root, &server.id).map_err(|error| error.to_string())?;
         let instance = root.join(relative);
         Ok((server, instance))
     }

@@ -1,10 +1,10 @@
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::BTreeMap,
     env, fs,
     io::{self, Write},
     path::{Path, PathBuf},
     process::{Child, Command, ExitStatus, Stdio},
-    sync::{Arc, LazyLock, Mutex},
+    sync::{Arc, Mutex},
     time::Duration,
 };
 
@@ -15,6 +15,7 @@ use crate::{
     artifacts::{self, Hash, LaunchProgress, PlannedArtifact, Result},
     auth::GameSession,
     distribution::{Distribution, Loader, Server},
+    instance_settings,
     java,
     minecraft::{self, Arguments, Version},
     preferences::{GameSettings, JavaOptions},
@@ -23,38 +24,14 @@ use crate::{
 
 static PREPARATION: Mutex<()> = Mutex::new(());
 type AttachedChild = Arc<Mutex<Child>>;
-type GameKey = (String, String);
-static RUNNING: LazyLock<Mutex<HashMap<GameKey, Option<AttachedChild>>>> =
-    LazyLock::new(|| Mutex::new(HashMap::new()));
-
-struct RunningGame(GameKey);
-
-impl RunningGame {
-    fn reserve(server_id: &str, account_id: &str) -> Result<Self> {
-        let key = (server_id.to_owned(), crate::server_visibility::normalize_uuid(account_id).ok_or("계정 UUID가 올바르지 않아요.")?);
-        let mut running = RUNNING
-            .lock()
-            .map_err(|_| "실행 중인 게임을 확인하지 못했어요.")?;
-        let std::collections::hash_map::Entry::Vacant(slot) = running.entry(key.clone())
-        else {
-            return Err("이 계정으로 이 서버의 게임이 이미 실행 중이에요.".into());
-        };
-        slot.insert(None);
-        Ok(Self(key))
-    }
-}
-
-impl Drop for RunningGame {
-    fn drop(&mut self) {
-        if let Ok(mut running) = RUNNING.lock() {
-            running.remove(&self.0);
-        }
-    }
-}
+// Track the child handle so games sharing a directory can exit independently.
+static ATTACHED_GAMES: Mutex<Vec<AttachedChild>> = Mutex::new(Vec::new());
 
 pub fn stop_attached() {
-    let Ok(games) = RUNNING.lock() else { return };
-    for child in games.values().flatten() {
+    let Ok(games) = ATTACHED_GAMES.lock() else {
+        return;
+    };
+    for child in games.iter() {
         if let Ok(mut child) = child.lock() {
             let _ = child.kill();
             let _ = child.wait();
@@ -75,7 +52,6 @@ fn prepare_files(
     profile: &Path,
     root: &Path,
     server_id: &str,
-    account_id: &str,
     custom_java: Option<&Path>,
     progress: &Channel<LaunchProgress>,
 ) -> Result<(Server, PathBuf, PathBuf)> {
@@ -106,11 +82,10 @@ fn prepare_files(
     report(LaunchProgress::Status {
         message: "게임 파일 목록 확인 중",
     });
-    fs::create_dir_all(root)?;
+    let instance = instance_settings::directory(root, server_id)?;
     let canonical_root = root.canonicalize()?;
     let cache = ValidationCache::load(&profile.join("validation-cache-v1.json"));
-    let instance = crate::account_instance::directory(root, server_id, account_id)?;
-    let mut files = server.files_for_instance(&instance)?;
+    let mut files = server.files()?;
     files.extend(minecraft::files(
         &client,
         &canonical_root,
@@ -376,7 +351,6 @@ fn prepare_launch(
         &launch.profile,
         &launch.root,
         &launch.server_id,
-        &session.profile.id,
         launch.java_options.custom_executable.as_deref(),
         progress,
     )?;
@@ -546,32 +520,38 @@ pub fn play(
     progress: Channel<LaunchProgress>,
     on_event: impl Fn(ProcessEvent) + Send + 'static,
 ) -> Result<u32> {
-    let running = RunningGame::reserve(&launch.server_id, &session.profile.id)?;
     let _preparation = PREPARATION
         .try_lock()
         .map_err(|_| "다른 서버의 파일을 준비하고 있어요.")?;
     let detached = launch.settings.launch_detached.unwrap_or(true);
-    let PreparedLaunch {
-        mut command,
-        natives,
-    } = prepare_launch(launch, session, &progress)?;
+    let prepared = prepare_launch(launch, session, &progress)?;
     let _ = progress.send(LaunchProgress::Status {
         message: "게임 시작 중",
     });
+    start_game(prepared, detached, on_event)
+}
+
+fn start_game(
+    PreparedLaunch {
+        mut command,
+        natives,
+    }: PreparedLaunch,
+    detached: bool,
+    on_event: impl Fn(ProcessEvent) + Send + 'static,
+) -> Result<u32> {
     let mut child = command.spawn()?;
     let pid = child.id();
     on_event(ProcessEvent::Started);
-    let finish = move |status, running| {
+    let finish = move |status| {
         drop(natives);
-        drop(running);
         on_event(ProcessEvent::Exited(status));
     };
     if detached {
-        std::thread::spawn(move || finish(child.wait().ok(), running));
+        std::thread::spawn(move || finish(child.wait().ok()));
     } else {
         let attached = Arc::new(Mutex::new(child));
-        if let Ok(mut games) = RUNNING.lock() {
-            games.insert(running.0.clone(), Some(Arc::clone(&attached)));
+        if let Ok(mut games) = ATTACHED_GAMES.lock() {
+            games.push(Arc::clone(&attached));
         }
         std::thread::spawn(move || {
             let status = loop {
@@ -584,7 +564,10 @@ pub fn play(
                     _ => break status.flatten(),
                 }
             };
-            finish(status, running);
+            if let Ok(mut games) = ATTACHED_GAMES.lock() {
+                games.retain(|child| !Arc::ptr_eq(child, &attached));
+            }
+            finish(status);
         });
     }
     Ok(pid)
@@ -599,7 +582,7 @@ mod tests {
         let temporary = tempfile::tempdir()?;
         let root = temporary.path().canonicalize()?;
         let original = Path::new("instances/AliceCrimeScene-26.2/mods");
-        let instance = Path::new("account-instances/example-AliceCrimeScene2-26.2");
+        let instance = Path::new("instances/AliceCrimeScene2-26.2");
         let mods = instance.join("mods");
         fs::create_dir_all(root.join(original))?;
         fs::create_dir_all(root.join(&mods))?;
@@ -637,19 +620,64 @@ mod tests {
     }
 
     #[test]
-    fn different_accounts_can_run_the_same_server_and_exit_independently() {
-        let server = "multi-account-test";
-        let a = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
-        let b = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
-        let first = RunningGame::reserve(server, a).unwrap();
-        let second = RunningGame::reserve(server, b).unwrap();
-        assert!(RunningGame::reserve(server, "AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA").is_err());
-        drop(first);
-        let first_again = RunningGame::reserve(server, a).unwrap();
-        assert!(RunningGame::reserve(server, b).is_err());
-        drop(second);
-        assert!(RunningGame::reserve(server, b).is_ok());
-        drop(first_again);
+    fn games_from_the_same_directory_exit_independently() -> Result<()> {
+        for detached in [true, false] {
+            let instance = tempfile::tempdir()?;
+            let start = || -> Result<_> {
+                let mut command = Command::new(env::current_exe()?);
+                command
+                    .args(["--ignored", "--exact", "game::tests::game_process_fixture"])
+                    .env("ALICE_GAME_PROCESS_FIXTURE", "1")
+                    .current_dir(instance.path())
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null());
+                let natives = tempfile::tempdir()?;
+                let (exited, result) = std::sync::mpsc::channel();
+                let pid = start_game(
+                    PreparedLaunch { command, natives },
+                    detached,
+                    move |event| {
+                        if let ProcessEvent::Exited(status) = event {
+                            let _ = exited.send(status);
+                        }
+                    },
+                )?;
+                Ok((pid, result))
+            };
+            let (first, first_exit) = start()?;
+            let (second, second_exit) = start()?;
+            assert_ne!(first, second);
+
+            fs::write(instance.path().join(first.to_string()), [])?;
+            let timeout = Duration::from_secs(5);
+            assert!(first_exit.recv_timeout(timeout)?.unwrap().success());
+            assert!(matches!(
+                second_exit.try_recv(),
+                Err(std::sync::mpsc::TryRecvError::Empty)
+            ));
+            if detached {
+                fs::write(instance.path().join(second.to_string()), [])?;
+                assert!(second_exit.recv_timeout(timeout)?.unwrap().success());
+            } else {
+                stop_attached();
+                assert!(!second_exit.recv_timeout(timeout)?.unwrap().success());
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "subprocess fixture for games_from_the_same_directory_exit_independently"]
+    fn game_process_fixture() {
+        if env::var_os("ALICE_GAME_PROCESS_FIXTURE").is_none() {
+            return;
+        }
+        let exit_file = PathBuf::from(std::process::id().to_string());
+        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+        while !exit_file.is_file() {
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::sleep(Duration::from_millis(10));
+        }
     }
 
     #[test]
