@@ -5168,7 +5168,7 @@
       "name": "눈내린마을",
       "description": "NorthTrack 겨울 마을",
       "version": "1.0.17",
-      "address": "175.213.169.48:25624",
+      "address": "snow-village.dreamcraft.kr:50001",
       "minecraftVersion": "26.2",
       "javaOptions": {
         "supported": ">=25.x <26",

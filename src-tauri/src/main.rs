@@ -13,6 +13,7 @@ mod java;
 mod minecraft;
 mod preferences;
 mod server_visibility;
+mod server_list;
 mod status;
 mod updater;
 mod validation_cache;

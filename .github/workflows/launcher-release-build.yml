@@ -33,6 +33,8 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cargo test --release --locked --manifest-path src-tauri/Cargo.toml game::tests::retired_mod_removal_preserves_other_instances_and_personal_files
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo test --release --locked --manifest-path src-tauri/Cargo.toml server_list::tests
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node scripts/build-tauri-setup.mjs
       - if: runner.os == 'macOS'
         run: |

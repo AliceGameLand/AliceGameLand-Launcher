@@ -96,6 +96,10 @@ fn prepare_files(
     // Verified files remain reusable after an interrupted transfer. Cache persistence is best effort.
     let _ = cache.flush();
     prepared?;
+    if server_id == "AliceSnowVillage-26.2" {
+        let path = artifacts::canonical_target(&canonical_root, &instance.join("servers.dat"))?;
+        crate::server_list::update_snow_village(&path, &server.name, &server.address)?;
+    }
     if server_id == "AliceCrimeScene2-26.2" {
         remove_retired_mods(&canonical_root, &instance, &files, &CRIME_SCENE_2_RETIRED_MODS)?;
     }
