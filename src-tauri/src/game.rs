@@ -86,6 +86,7 @@ fn prepare_files(
     let canonical_root = root.canonicalize()?;
     let cache = ValidationCache::load(&profile.join("validation-cache-v1.json"));
     let mut files = server.files()?;
+    let client_defaults = crate::client_defaults::ClientDefaults::prepare(&instance, &mut files);
     files.extend(minecraft::files(
         &client,
         &canonical_root,
@@ -96,6 +97,7 @@ fn prepare_files(
     // Verified files remain reusable after an interrupted transfer. Cache persistence is best effort.
     let _ = cache.flush();
     prepared?;
+    client_defaults.apply(&canonical_root, &instance, server_id)?;
     if server_id == "AliceSnowVillage-26.2" {
         let path = artifacts::canonical_target(&canonical_root, &instance.join("servers.dat"))?;
         crate::server_list::update_snow_village(&path, &server.name, &server.address)?;

@@ -22,6 +22,8 @@
 - GUI 배율은 4로 설정한다: `options.txt`의 `guiScale:4`.
 - 기본 셰이더는 `ComplementaryReimagined_r5.9.1.zip`이다. Iris 설정은 `enableShaders=true`와 `shaderPack=ComplementaryReimagined_r5.9.1.zip`을 사용하고, 해당 ZIP이 배포 목록에 있는지 확인한다.
 - Sodium, Iris, Koreanify, More Culling과 기존 Dynamic FPS, FerriteCore, ImmediatelyFast, Lithium을 서버별 모드 목록에 유지한다. Koreanify는 한국어 지원 모드다. 모드 추가·버전 변경 전 Minecraft 26.2/NeoForge 호환성과 배포 파일을 확인한다.
+- Sodium 비디오 설정의 커피 후원 버튼과 팝업을 숨긴다. `config/sodium-options.json`의 `notifications.has_cleared_donation_button`과 `notifications.has_seen_donation_prompt`만 `true`로 맞추고, 기존 그래픽 옵션은 보존한다.
+- Plasmo Voice의 첫 실행 기본값은 입력 모드 음성 감지, 근거리 32블록, 마이크 켜짐이다. `config/plasmovoice/client.toml`이 없을 때만 만든다. 32블록은 서버가 지원해야 하며, 서버 기본 거리가 32가 아니면 해당 서버 ID의 근거리 기본값을 클라이언트 설정에 넣는다.
 - 이 값들은 새 인스턴스의 기본값이다. 이미 존재하는 `options.txt`와 `config/iris.properties`는 사용자 선택을 덮어쓰지 않는다. 배포 매니페스트에서 두 파일은 MD5 검사 없이 파일이 없을 때만 내려받도록 유지한다.
 
 ## 변경 및 검증

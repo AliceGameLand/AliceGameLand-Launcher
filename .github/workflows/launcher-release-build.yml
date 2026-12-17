@@ -35,6 +35,8 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cargo test --release --locked --manifest-path src-tauri/Cargo.toml server_list::tests
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo test --release --locked --manifest-path src-tauri/Cargo.toml client_defaults::tests
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node scripts/build-tauri-setup.mjs
       - if: runner.os == 'macOS'
         run: |

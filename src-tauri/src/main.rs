@@ -5,6 +5,7 @@ compile_error!("macOS builds require Apple Silicon (aarch64-apple-darwin).");
 
 mod about;
 mod artifacts;
+mod client_defaults;
 mod auth;
 mod distribution;
 mod game;
