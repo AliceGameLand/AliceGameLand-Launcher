@@ -142,7 +142,8 @@ mod tests {
         let path = directory.path().join("client.toml");
         write_plasmo_defaults(&path, CRIME_SCENE)?;
         let saved = fs::read_to_string(&path)?;
-        assert!(saved.contains(&format!("[activations.{PROXIMITY_ID}]\ntype = \"VOICE\"")));
+        let normalized = saved.replace("\r\n", "\n");
+        assert!(normalized.contains(&format!("[activations.{PROXIMITY_ID}]\ntype = \"VOICE\"")));
         assert!(saved.contains("microphone_disabled = false"));
         assert!(saved.contains(&format!(
             "[servers.{CRIME_SCENE_VOICE_ID}.distances]\n{PROXIMITY_ID} = 32"
