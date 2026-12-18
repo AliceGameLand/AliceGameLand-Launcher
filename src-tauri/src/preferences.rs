@@ -9,6 +9,20 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 const LEGACY_APP: &str = "앨리스의 게임랜드";
+const LEGACY_JVM_OPTIONS: [&str; 6] = [
+    "-XX:+UnlockExperimentalVMOptions",
+    "-XX:+UseG1GC",
+    "-XX:G1NewSizePercent=20",
+    "-XX:G1ReservePercent=20",
+    "-XX:MaxGCPauseMillis=50",
+    "-XX:G1HeapRegionSize=32M",
+];
+const DEFAULT_JVM_OPTIONS: [&str; 4] = [
+    "-XX:+UseCompactObjectHeaders",
+    "-XX:+AlwaysPreTouch",
+    "-XX:+UseStringDeduplication",
+    "-XX:+UseZGC",
+];
 
 pub(crate) fn legacy_configs(data_root: &Path) -> [PathBuf; 2] {
     [
@@ -99,19 +113,14 @@ impl Preferences {
     }
     pub fn launch_settings(&self, server_id: &str) -> (GameSettings, JavaOptions) {
         let mut java = self.java_config.get(server_id).cloned().unwrap_or_default();
-        java.jvm_options.get_or_insert_with(|| {
-            [
-                "-XX:+UnlockExperimentalVMOptions",
-                "-XX:+UseG1GC",
-                "-XX:G1NewSizePercent=20",
-                "-XX:G1ReservePercent=20",
-                "-XX:MaxGCPauseMillis=50",
-                "-XX:G1HeapRegionSize=32M",
-            ]
-            .into_iter()
-            .map(str::to_owned)
-            .collect()
-        });
+        // Update saved copies of the previous default without replacing custom arguments.
+        if java
+            .jvm_options
+            .as_ref()
+            .is_none_or(|options| options.iter().map(String::as_str).eq(LEGACY_JVM_OPTIONS))
+        {
+            java.jvm_options = Some(DEFAULT_JVM_OPTIONS.into_iter().map(str::to_owned).collect());
+        }
         (self.settings.game.clone(), java)
     }
 
@@ -226,6 +235,44 @@ fn read(path: &Path) -> io::Result<Option<Preferences>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn updates_default_jvm_options_and_preserves_custom_settings() {
+        let mut preferences = Preferences::default();
+        let (_, fresh) = preferences.launch_settings("alice");
+        assert_eq!(fresh.jvm_options.as_deref().unwrap(), DEFAULT_JVM_OPTIONS);
+        assert_eq!(fresh.effective_heap(4096), ("4096M".into(), "4096M".into()));
+
+        preferences.java_config.insert(
+            "alice".into(),
+            JavaOptions {
+                min_ram: Some("3G".into()),
+                max_ram: Some("6G".into()),
+                jvm_options: Some(LEGACY_JVM_OPTIONS.into_iter().map(str::to_owned).collect()),
+                ..JavaOptions::default()
+            },
+        );
+        let (_, migrated) = preferences.launch_settings("alice");
+        assert_eq!(
+            migrated.jvm_options.as_deref().unwrap(),
+            DEFAULT_JVM_OPTIONS
+        );
+        assert_eq!(migrated.effective_heap(4096), ("3G".into(), "6G".into()));
+
+        let custom = preferences
+            .java_config
+            .get_mut("alice")
+            .unwrap()
+            .jvm_options
+            .as_mut()
+            .unwrap();
+        custom.push("-Dexample=value".into());
+        let expected = custom.clone();
+        assert_eq!(
+            preferences.launch_settings("alice").1.jvm_options,
+            Some(expected)
+        );
+    }
 
     #[test]
     fn fresh_profile_saves_only_after_preferences_change() {

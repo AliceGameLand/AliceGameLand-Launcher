@@ -472,8 +472,17 @@ exports.setModConfiguration = function(serverid, configuration){
 
 // Java Settings
 
+const DEFAULT_JAVA_25_JVM_OPTIONS = [
+    '-XX:+UseCompactObjectHeaders',
+    '-XX:+AlwaysPreTouch',
+    '-XX:+UseStringDeduplication',
+    '-XX:+UseZGC'
+]
+
 function defaultJavaConfig(effectiveJavaOptions, ram) {
-    if(effectiveJavaOptions.suggestedMajor > 8) {
+    if(effectiveJavaOptions.suggestedMajor >= 25) {
+        return { ...defaultJavaConfig17(ram), jvmOptions: [...DEFAULT_JAVA_25_JVM_OPTIONS] }
+    } else if(effectiveJavaOptions.suggestedMajor > 8) {
         return defaultJavaConfig17(ram)
     } else {
         return defaultJavaConfig8(ram)
@@ -519,6 +528,12 @@ function defaultJavaConfig17(ram) {
 exports.ensureJavaConfig = function(serverid, effectiveJavaOptions, ram) {
     if(!Object.prototype.hasOwnProperty.call(config.javaConfig, serverid)) {
         config.javaConfig[serverid] = defaultJavaConfig(effectiveJavaOptions, ram)
+    } else if(effectiveJavaOptions.suggestedMajor >= 25) {
+        const java = config.javaConfig[serverid]
+        const legacy = defaultJavaConfig17(ram).jvmOptions
+        if(Array.isArray(java.jvmOptions) && java.jvmOptions.length === legacy.length && java.jvmOptions.every((option, index) => option === legacy[index])) {
+            java.jvmOptions = [...DEFAULT_JAVA_25_JVM_OPTIONS]
+        }
     }
 }
 
