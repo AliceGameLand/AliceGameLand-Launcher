@@ -39,7 +39,7 @@ pub enum ProjectPage {
 pub fn open_project_page(app: AppHandle, page: ProjectPage) -> Result<(), String> {
     let url = match page {
         ProjectPage::Source => REPOSITORY.to_owned(),
-        ProjectPage::Issues => format!("{REPOSITORY}/issues"),
+        ProjectPage::Issues => "https://www.sooplive.com/station/wnghks0420".to_owned(),
         ProjectPage::Release => {
             format!("{REPOSITORY}/releases/tag/v{}", app.package_info().version)
         }
