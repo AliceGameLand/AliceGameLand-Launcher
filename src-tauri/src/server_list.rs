@@ -10,6 +10,7 @@ use fastnbt::Value;
 use crate::artifacts::Result;
 
 const OLD_SNOW_VILLAGE: &str = "175.213.169.48:25624";
+const PREVIOUS_SNOW_VILLAGE: &str = "snow-village.dreamcraft.kr:50001";
 
 pub fn update_snow_village(path: &Path, name: &str, address: &str) -> Result<()> {
     let original = match fs::read(path) {
@@ -48,39 +49,70 @@ fn update_entries(servers: &mut Vec<Value>, name: &str, address: &str) -> bool {
         .iter()
         .position(|entry| matches_address(entry, address))
         .or_else(|| {
-            servers
-                .iter()
-                .position(|entry| matches_address(entry, OLD_SNOW_VILLAGE))
+            servers.iter().position(|entry| {
+                matches_address(entry, OLD_SNOW_VILLAGE)
+                    || matches_address(entry, PREVIOUS_SNOW_VILLAGE)
+            })
         });
     let visible_name = Value::String(name.into());
     let new_address = Value::String(address.into());
     let hidden = Value::Byte(0);
+    let mut changed = false;
     if let Some(index) = existing {
         let Value::Compound(fields) = &mut servers[index] else {
             unreachable!()
         };
-        if fields.get("name") == Some(&visible_name)
-            && fields.get("ip") == Some(&new_address)
-            && fields.get("hidden") == Some(&hidden)
+        if fields.get("name") != Some(&visible_name)
+            || fields.get("ip") != Some(&new_address)
+            || fields.get("hidden") != Some(&hidden)
         {
-            return false;
+            fields.insert("name".into(), visible_name);
+            fields.insert("ip".into(), new_address);
+            fields.insert("hidden".into(), hidden);
+            changed = true;
         }
-        fields.insert("name".into(), visible_name);
-        fields.insert("ip".into(), new_address);
-        fields.insert("hidden".into(), hidden);
     } else {
         servers.push(Value::Compound(HashMap::from([
             ("name".into(), visible_name),
             ("ip".into(), new_address),
             ("hidden".into(), hidden),
         ])));
+        changed = true;
     }
-    true
+    // Remove obsolete managed entries when a previous launch already added the current address.
+    let before = servers.len();
+    servers.retain(|entry| {
+        matches_address(entry, address)
+            || !(matches_address(entry, OLD_SNOW_VILLAGE)
+                || matches_address(entry, PREVIOUS_SNOW_VILLAGE))
+    });
+    changed || servers.len() != before
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn replaces_previous_host_and_removes_obsolete_duplicate() {
+        let entry = |ip: &str| {
+            Value::Compound(HashMap::from([
+                ("name".into(), Value::String("눈내린마을".into())),
+                ("ip".into(), Value::String(ip.into())),
+                ("hidden".into(), Value::Byte(0)),
+            ]))
+        };
+        let address = "new.example.com";
+        let other = entry("localhost");
+        let mut entries = vec![other.clone(), entry(PREVIOUS_SNOW_VILLAGE)];
+        assert!(update_entries(&mut entries, "눈내린마을", address));
+        assert_eq!(entries, vec![other.clone(), entry(address)]);
+        entries.push(entry(PREVIOUS_SNOW_VILLAGE));
+        entries.push(entry(OLD_SNOW_VILLAGE));
+        assert!(update_entries(&mut entries, "눈내린마을", address));
+        assert_eq!(entries, vec![other, entry(address)]);
+        assert!(!update_entries(&mut entries, "눈내린마을", address));
+    }
 
     #[test]
     fn migrates_hidden_entry_and_preserves_other_servers() -> Result<()> {
