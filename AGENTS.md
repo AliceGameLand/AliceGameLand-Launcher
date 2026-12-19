@@ -24,6 +24,8 @@
 - Sodium, Iris, Koreanify, More Culling과 기존 Dynamic FPS, FerriteCore, ImmediatelyFast, Lithium을 서버별 모드 목록에 유지한다. Koreanify는 한국어 지원 모드다. 모드 추가·버전 변경 전 Minecraft 26.2/NeoForge 호환성과 배포 파일을 확인한다.
 - Sodium 비디오 설정의 커피 후원 버튼과 팝업을 숨긴다. `config/sodium-options.json`의 `notifications.has_cleared_donation_button`과 `notifications.has_seen_donation_prompt`만 `true`로 맞추고, 기존 그래픽 옵션은 보존한다.
 - Plasmo Voice의 첫 실행 기본값은 입력 모드 음성 감지, 근거리 32블록, 마이크 켜짐이다. `config/plasmovoice/client.toml`이 없을 때만 만든다. 32블록은 서버가 지원해야 하며, 서버 기본 거리가 32가 아니면 해당 서버 ID의 근거리 기본값을 클라이언트 설정에 넣는다.
+- 눈내린마을은 Distant Horizons를 배포하지 않는다. 기존 공식 DH와 교체된 모드는 크기와 해시를 검증해 실행 전에 정리하고 전용 마을 지형과 시야 20을 유지한다.
+- 눈내린마을 리소스팩은 자동 접속과 동일한 포트 포함 주소의 servers.dat 항목에 acceptTextures=true를 매 실행 적용한다. 다른 서버 설정은 유지한다.
 - 눈내린마을은 기존 설치와 신규 설치 모두 매 실행 시 Sodium 후원 안내와 버튼을 숨긴다. 런처 기본값과 전용 모드 초기화에서 두 알림 값이 모두 true인지 확인한다.
 - 눈내린마을은 Plasmo Voice 근거리 채널 등록 때마다 입력 모드를 음성 감지로, 송신 거리를 32블록으로 설정한다. 2.2.1에서는 입력 모드에 `[activations.proximity]`의 `type = "VOICE"`를 사용하고 거리는 서버별 채널 UUID로 관리한다. 기존 마이크 음소거, 장치, 감도는 유지한다. 배포 전 기존 키 입력 설정에서 재접속하여 확인한다.
 - 이 값들은 새 인스턴스의 기본값이다. 이미 존재하는 `options.txt`와 `config/iris.properties`는 사용자 선택을 덮어쓰지 않는다. 배포 매니페스트에서 두 파일은 MD5 검사 없이 파일이 없을 때만 내려받도록 유지한다.

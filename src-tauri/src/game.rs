@@ -99,6 +99,7 @@ fn prepare_files(
     prepared?;
     client_defaults.apply(&canonical_root, &instance, server_id)?;
     if server_id == "AliceSnowVillage-26.2" {
+        remove_retired_mods(&canonical_root, &instance, &files, &SNOW_RETIRED_MODS)?;
         let path = artifacts::canonical_target(&canonical_root, &instance.join("servers.dat"))?;
         crate::server_list::update_snow_village(&path, &server.name, &server.address)?;
     }
@@ -107,6 +108,30 @@ fn prepare_files(
     }
     Ok((server, java, root.join(instance)))
 }
+
+// Only retire known releases after their replacements have been verified.
+const SNOW_RETIRED_MODS: [(&str, u64, &str); 4] = [
+    (
+        "DistantHorizons-3.4.1-26.2-fabric-neoforge.jar",
+        29_629_812,
+        "185c41e67fa6908b0f06034f66c33137",
+    ),
+    (
+        "iris-neoforge-1.11.2+mc26.2.jar",
+        2_751_198,
+        "f7d81c2ae001ae4b67c8aa37d10b81ff",
+    ),
+    (
+        "plasmovoice-neoforge-26.2-2.1.17.jar",
+        12_220_926,
+        "2a18a77d6e366345ea69d4f226e041c1",
+    ),
+    (
+        "sodium-neoforge-0.9.1+mc26.2.jar",
+        1_128_681,
+        "3d78443ef59b6049ecd2847a6055a0b1",
+    ),
+];
 
 // Match the exact bytes distributed to older Crime Scene 2 installations.
 const CRIME_SCENE_2_RETIRED_MODS: [(&str, u64, &str); 3] = [

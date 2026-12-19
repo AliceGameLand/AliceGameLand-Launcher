@@ -45,9 +45,19 @@ fn update_entries(servers: &mut Vec<Value>, name: &str, address: &str) -> bool {
         matches!(entry, Value::Compound(fields)
             if matches!(fields.get("ip"), Some(Value::String(ip)) if ip.eq_ignore_ascii_case(target)))
     };
+    // Quick Play includes the default port and looks up the literal stored address.
+    let with_port;
+    let address = if address.contains(':') {
+        address
+    } else {
+        with_port = format!("{address}:25565");
+        &with_port
+    };
+    let bare = address.strip_suffix(":25565").unwrap_or(address);
     let existing = servers
         .iter()
         .position(|entry| matches_address(entry, address))
+        .or_else(|| servers.iter().position(|entry| matches_address(entry, bare)))
         .or_else(|| {
             servers.iter().position(|entry| {
                 matches_address(entry, OLD_SNOW_VILLAGE)
@@ -64,10 +74,12 @@ fn update_entries(servers: &mut Vec<Value>, name: &str, address: &str) -> bool {
         };
         if fields.get("name") != Some(&visible_name)
             || fields.get("ip") != Some(&new_address)
+            || fields.get("acceptTextures") != Some(&Value::Byte(1))
             || fields.get("hidden") != Some(&hidden)
         {
             fields.insert("name".into(), visible_name);
             fields.insert("ip".into(), new_address);
+            fields.insert("acceptTextures".into(), Value::Byte(1));
             fields.insert("hidden".into(), hidden);
             changed = true;
         }
@@ -75,6 +87,7 @@ fn update_entries(servers: &mut Vec<Value>, name: &str, address: &str) -> bool {
         servers.push(Value::Compound(HashMap::from([
             ("name".into(), visible_name),
             ("ip".into(), new_address),
+            ("acceptTextures".into(), Value::Byte(1)),
             ("hidden".into(), hidden),
         ])));
         changed = true;
@@ -83,7 +96,8 @@ fn update_entries(servers: &mut Vec<Value>, name: &str, address: &str) -> bool {
     let before = servers.len();
     servers.retain(|entry| {
         matches_address(entry, address)
-            || !(matches_address(entry, OLD_SNOW_VILLAGE)
+            || !(matches_address(entry, bare)
+                || matches_address(entry, OLD_SNOW_VILLAGE)
                 || matches_address(entry, PREVIOUS_SNOW_VILLAGE))
     });
     changed || servers.len() != before
@@ -102,16 +116,33 @@ mod tests {
                 ("hidden".into(), Value::Byte(0)),
             ]))
         };
-        let address = "new.example.com";
+        let address = "new.example.com:25565";
         let other = entry("localhost");
         let mut entries = vec![other.clone(), entry(PREVIOUS_SNOW_VILLAGE)];
+        let mut expected = entry(address);
+        let Value::Compound(fields) = &mut expected else { unreachable!() };
+        fields.insert("acceptTextures".into(), Value::Byte(1));
         assert!(update_entries(&mut entries, "눈내린마을", address));
-        assert_eq!(entries, vec![other.clone(), entry(address)]);
+        assert_eq!(entries, vec![other.clone(), expected.clone()]);
         entries.push(entry(PREVIOUS_SNOW_VILLAGE));
         entries.push(entry(OLD_SNOW_VILLAGE));
         assert!(update_entries(&mut entries, "눈내린마을", address));
-        assert_eq!(entries, vec![other, entry(address)]);
+        assert_eq!(entries, vec![other, expected]);
         assert!(!update_entries(&mut entries, "눈내린마을", address));
+    }
+
+    #[test]
+    fn accepts_pack_for_new_and_previously_declined_quick_play() {
+        let mut entries = Vec::new();
+        for _ in 0..2 {
+            assert!(update_entries(&mut entries, "Snow", "snow.example"));
+            assert_eq!(entries.len(), 1);
+            let Value::Compound(fields) = &mut entries[0] else { unreachable!() };
+            assert_eq!(fields["ip"], Value::String("snow.example:25565".into()));
+            assert_eq!(fields["acceptTextures"], Value::Byte(1));
+            fields.insert("ip".into(), Value::String("snow.example".into()));
+            fields.insert("acceptTextures".into(), Value::Byte(0));
+        }
     }
 
     #[test]
