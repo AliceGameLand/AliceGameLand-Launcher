@@ -2,21 +2,41 @@ const test = require('node:test')
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
-const { DEFAULT_BACKGROUND, getServerBackground } = require('../app/assets/js/serverart')
+const vm = require('node:vm')
+const serverArt = require('../app/assets/js/serverart')
+const { DEFAULT_BACKGROUND, getServerBackground } = serverArt
+const { servers } = require('../app/assets/distribution.json')
+const snowId = 'AliceSnowVillage-26.2'
 
-test('Alice minigames and unknown servers retain the original garden', () => {
-    for(const id of ['AliceGameLand-26.2', 'AliceTailTag-26.2', 'new-server', null, undefined, 'toString', '__proto__']){
+test('only Snow Village has a dedicated home image', () => {
+    for(const id of [...servers.map(server => server.id).filter(id => id !== snowId), 'new-server', null, undefined, 'toString', '__proto__']){
         assert.equal(getServerBackground(id), DEFAULT_BACKGROUND)
     }
+    const file = getServerBackground(snowId)
+    assert.equal(file, 'assets/images/backgrounds/servers/snow-village.png')
+    const bytes = fs.readFileSync(path.join(__dirname, '../app', file))
+    assert.equal(bytes.subarray(1, 4).toString(), 'PNG')
+    assert.equal(bytes.readUInt32BE(16), 1672)
+    assert.equal(bytes.readUInt32BE(20), 941)
 })
 
-test('four themed servers resolve to separate bundled landscape images', () => {
-    const ids = ['AliceDiamond-26.2', 'AliceVrMinigames-26.2', 'BurcomPvP-26.3', 'AliceCrimeScene-26.2']
-    const files = ids.map(getServerBackground)
-    assert.equal(new Set(files).size, 4)
-    for(const file of files){
-        const bytes = fs.readFileSync(path.join(__dirname, '../app', file))
-        assert.equal(bytes.subarray(1, 4).toString(), 'PNG')
-        assert.ok(Math.abs(bytes.readUInt32BE(16) / bytes.readUInt32BE(20) - 16 / 9) < 0.01)
+test('Tauri server selection switches the home image and restores the garden', () => {
+    const source = fs.readFileSync(path.join(__dirname, '../tauri-ui/launcher.mjs'), 'utf8')
+    const homeArtwork = { src: DEFAULT_BACKGROUND, alt: 'Garden' }
+    const elements = new Map()
+    const context = {
+        serverArt, homeArtwork, defaultArtworkAlt: 'Garden', activeServer: undefined,
+        byId(id){
+            if(!elements.has(id)) elements.set(id, {})
+            return elements.get(id)
+        },
+        homeList: { children: [] }, homeStatus: { dataset: {} }, visibleView: undefined
+    }
+    const select = vm.runInNewContext(source.slice(source.indexOf('function setActiveServer('),
+        source.indexOf('function formatDownloadSize(')) + '\nsetActiveServer', context)
+    for(const server of [...servers.filter(server => server.id === snowId), ...servers.filter(server => server.id !== snowId)]){
+        select(server)
+        assert.equal(homeArtwork.src, getServerBackground(server.id))
+        assert.equal(homeArtwork.alt, server.id === snowId ? server.name : 'Garden')
     }
 })

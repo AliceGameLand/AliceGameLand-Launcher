@@ -1,4 +1,5 @@
 /* global document, window */
+import serverArt from './assets/js/serverart.js.mjs'
 import serverIcon from './assets/js/servericon.js.mjs'
 import uiClick from './assets/js/uiclick.js.mjs'
 import { createJavaSettings } from './java-settings.mjs'
@@ -24,6 +25,8 @@ const launchProgress = byId('launch_progress')
 const launchPercent = byId('launch_progress_label')
 const launchAmount = byId('launch_progress_amount')
 const homeStatus = byId('homeServerStatus')
+const homeArtwork = document.querySelector('.home-art')
+const defaultArtworkAlt = homeArtwork.alt
 let needsServerSelection
 let availableServers = []
 let activeServer
@@ -158,6 +161,9 @@ function showError(title, message, restoreFocus) {
 
 function setActiveServer(server) {
     activeServer = server
+    const background = serverArt.getServerBackground(server.id)
+    homeArtwork.src = background
+    homeArtwork.alt = background === serverArt.DEFAULT_BACKGROUND ? defaultArtworkAlt : server.name
     byId('homeServerName').textContent = server.name
     const meta = byId('homeServerMeta')
     meta.textContent = 'Minecraft ' + server.minecraftVersion
@@ -225,6 +231,8 @@ window.setInterval(refreshServerStatus, 5 * 60 * 1000)
 function clearServerChoices() {
     availableServers = []
     activeServer = undefined
+    homeArtwork.src = serverArt.DEFAULT_BACKGROUND
+    homeArtwork.alt = defaultArtworkAlt
     needsServerSelection = true
     statusRequest++
     homeStatus.hidden = true
