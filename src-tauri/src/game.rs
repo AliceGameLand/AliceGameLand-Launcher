@@ -519,11 +519,7 @@ fn prepare_launch(
         && !server.address.is_empty()
     {
         args.push("--quickPlayMultiplayer".into());
-        args.push(if server.address.contains(':') {
-            server.address
-        } else {
-            format!("{}:25565", server.address)
-        });
+        args.push(server.quick_play_address());
     }
     if fullscreen {
         args.push("--fullscreen".into());

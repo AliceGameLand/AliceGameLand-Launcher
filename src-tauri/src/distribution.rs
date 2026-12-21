@@ -66,7 +66,20 @@ impl Server {
     }
 
     pub fn recommended_heap(&self) -> u32 {
+        // Keep the launcher default across cached and live Snow Village manifests.
+        if self.id == "AliceSnowVillage-26.2" {
+            return 6144;
+        }
         self.java_options.ram.recommended.unwrap_or(4096)
+    }
+
+    pub fn quick_play_address(&self) -> String {
+        // Snow Village relies on the hostname supplied by its distribution.
+        if self.id == "AliceSnowVillage-26.2" || self.address.contains(':') {
+            self.address.clone()
+        } else {
+            format!("{}:25565", self.address)
+        }
     }
 }
 
@@ -373,6 +386,34 @@ fn maven_path(id: &str) -> Result<PathBuf> {
 mod tests {
     use super::*;
     use std::net::TcpListener;
+
+    #[test]
+    fn snow_village_uses_six_gib_and_the_exact_distribution_address() {
+        use crate::preferences::JavaOptions;
+
+        let distribution = Distribution::parse(BUNDLED.as_bytes()).unwrap();
+        for mut server in distribution.servers {
+            let snow_village = server.id == "AliceSnowVillage-26.2";
+            // Exercise live manifests that still advertise the former default.
+            server.java_options.ram.recommended = Some(4096);
+            let expected = if snow_village { "6144M" } else { "4096M" };
+            assert_eq!(
+                JavaOptions::default().effective_heap(server.recommended_heap()),
+                (expected.into(), expected.into())
+            );
+            server.address = "server.example".into();
+            assert_eq!(
+                server.quick_play_address(),
+                if snow_village {
+                    "server.example"
+                } else {
+                    "server.example:25565"
+                }
+            );
+            server.address = "server.example:50002".into();
+            assert_eq!(server.quick_play_address(), server.address);
+        }
+    }
 
     #[test]
     fn refresh_downloads_the_server_list_before_any_game_runs() {

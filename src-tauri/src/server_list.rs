@@ -45,19 +45,20 @@ fn update_entries(servers: &mut Vec<Value>, name: &str, address: &str) -> bool {
         matches!(entry, Value::Compound(fields)
             if matches!(fields.get("ip"), Some(Value::String(ip)) if ip.eq_ignore_ascii_case(target)))
     };
-    // Quick Play includes the default port and looks up the literal stored address.
-    let with_port;
-    let address = if address.contains(':') {
-        address
+    // Keep the same literal address as Quick Play and migrate its former default-port variant.
+    let previous_address = if let Some(bare) = address.strip_suffix(":25565") {
+        bare.to_owned()
+    } else if !address.contains(':') {
+        format!("{address}:25565")
     } else {
-        with_port = format!("{address}:25565");
-        &with_port
+        address.to_owned()
     };
-    let bare = address.strip_suffix(":25565").unwrap_or(address);
     let existing = servers
         .iter()
         .position(|entry| matches_address(entry, address))
-        .or_else(|| servers.iter().position(|entry| matches_address(entry, bare)))
+        .or_else(|| {
+            servers.iter().position(|entry| matches_address(entry, &previous_address))
+        })
         .or_else(|| {
             servers.iter().position(|entry| {
                 matches_address(entry, OLD_SNOW_VILLAGE)
@@ -96,7 +97,7 @@ fn update_entries(servers: &mut Vec<Value>, name: &str, address: &str) -> bool {
     let before = servers.len();
     servers.retain(|entry| {
         matches_address(entry, address)
-            || !(matches_address(entry, bare)
+            || !(matches_address(entry, &previous_address)
                 || matches_address(entry, OLD_SNOW_VILLAGE)
                 || matches_address(entry, PREVIOUS_SNOW_VILLAGE))
     });
@@ -138,11 +139,35 @@ mod tests {
             assert!(update_entries(&mut entries, "Snow", "snow.example"));
             assert_eq!(entries.len(), 1);
             let Value::Compound(fields) = &mut entries[0] else { unreachable!() };
-            assert_eq!(fields["ip"], Value::String("snow.example:25565".into()));
+            assert_eq!(fields["ip"], Value::String("snow.example".into()));
             assert_eq!(fields["acceptTextures"], Value::Byte(1));
-            fields.insert("ip".into(), Value::String("snow.example".into()));
+            fields.insert("ip".into(), Value::String("snow.example:25565".into()));
             fields.insert("acceptTextures".into(), Value::Byte(0));
         }
+    }
+
+    #[test]
+    fn removes_the_old_default_port_duplicate_without_touching_other_servers() {
+        let entry = |ip: &str| {
+            Value::Compound(HashMap::from([
+                ("name".into(), Value::String("Snow".into())),
+                ("ip".into(), Value::String(ip.into())),
+            ]))
+        };
+        let other = entry("other.example:25565");
+        let mut entries = vec![
+            entry("snow.example:25565"),
+            other.clone(),
+            entry("snow.example"),
+        ];
+        assert!(update_entries(&mut entries, "Snow", "snow.example"));
+        assert_eq!(entries.len(), 2);
+        assert_eq!(entries[0], other);
+        let Value::Compound(fields) = &entries[1] else { unreachable!() };
+        assert_eq!(fields["ip"], Value::String("snow.example".into()));
+        assert_eq!(fields["hidden"], Value::Byte(0));
+        assert_eq!(fields["acceptTextures"], Value::Byte(1));
+        assert!(!update_entries(&mut entries, "Snow", "snow.example"));
     }
 
     #[test]
