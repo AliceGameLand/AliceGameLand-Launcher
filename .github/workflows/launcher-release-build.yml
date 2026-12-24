@@ -39,11 +39,15 @@ jobs:
           $setup = Get-Item 'src-tauri/target/release/bundle/nsis/*-setup.exe'
           node scripts/test-tauri-update.mjs $setup.FullName
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          ./scripts/test-tauri-setup.ps1 -Installer $setup.FullName
-          ./scripts/test-upgrade.ps1 -Installer $setup.FullName
           $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
           New-Item -ItemType Directory -Path dist/tauri-setup | Out-Null
           Copy-Item -LiteralPath $setup.FullName -Destination "dist/tauri-setup/alice-gameland-$version-setup.exe"
+      - name: Test installation and removal for both scopes
+        if: runner.os == 'Windows'
+        run: ./scripts/test-tauri-setup.ps1 -Installer (Get-Item 'dist/tauri-setup/*-setup.exe').FullName
+      - name: Test automatic upgrade from 1.0.78 and restart
+        if: runner.os == 'Windows'
+        run: ./scripts/test-upgrade.ps1 -Installer (Get-Item 'dist/tauri-setup/*-setup.exe').FullName
       - if: runner.os == 'macOS'
         run: |
           npm run tauri -- build --ci --bundles app,dmg -- --locked
