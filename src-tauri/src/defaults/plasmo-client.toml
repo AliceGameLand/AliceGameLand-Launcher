@@ -1,0 +1,7 @@
+[activations.4aec07ba-d109-3345-9a0a-92022a116cd0]
+type = "VOICE"
+
+[voice]
+disabled = false
+microphone_disabled = false
+disable_input_device = false

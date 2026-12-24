@@ -35,12 +35,12 @@
                         <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16.5 7a7 7 0 0 0-12-2m-1 8a7 7 0 0 0 12 2M16.5 3.5V7H13M3.5 16.5V13H7"/></svg>
                         <span><%- lang('settings.navUpdates') %></span>
                     </button>
-                    <div id="settingsNavContentBottom">
-                        <div class="settingsNavDivider"></div>
-                        <button id="settingsValidationHint" type="button" hidden><%= lang('settings.validationHint') %></button>
-                        <button id="settingsNavDone" class="primary-button"><%- lang('settings.navDone') %></button>
-                    </div>
                 </nav>
+            </div>
+            <div id="settingsNavContentBottom">
+                <div class="settingsNavDivider"></div>
+                <button id="settingsValidationHint" type="button" hidden><%= lang('settings.validationHint') %></button>
+                <button id="settingsNavDone" class="primary-button"><%- lang('settings.navDone') %></button>
             </div>
         </div>
     </div>
@@ -264,11 +264,35 @@
                 <div id="settingsJVMOptsDesc"><%- lang('settings.jvmOptsDesc') %><br><a href="#" id="settingsJvmOptsLink"><!-- Available Options --></a></div>
             </div>
         </div>
+        <% const previewRelease = typeof tauriRelease === 'undefined' ? null : tauriRelease %>
         <div id="settingsTabLauncher" class="settingsTab" style="display: none;">
             <div class="settingsTabHeader">
                 <h1 class="settingsTabHeaderText"><%- lang('settings.launcherTabHeaderText') %></h1>
-                <span class="settingsTabHeaderDesc"><%- lang('settings.launcherTabHeaderDesc') %></span>
+                <span class="settingsTabHeaderDesc"><%- lang(previewRelease ? 'settings.launcherBehaviorDesc' : 'settings.launcherTabHeaderDesc') %></span>
             </div>
+            <% if (previewRelease) { %>
+            <div class="settingsFieldContainer">
+                <div class="settingsFieldLeft">
+                    <span class="settingsFieldTitle" id="hideLauncherWhilePlayingTitle"><%= lang('settings.hideLauncherWhilePlayingTitle') %></span>
+                    <span class="settingsFieldDesc" id="hideLauncherWhilePlayingDesc"><%= lang('settings.hideLauncherWhilePlayingDesc') %></span>
+                </div>
+                <div class="settingsFieldRight">
+                    <label class="toggleSwitch">
+                        <input type="checkbox" id="hideLauncherWhilePlaying" aria-labelledby="hideLauncherWhilePlayingTitle" aria-describedby="hideLauncherWhilePlayingDesc">
+                        <span class="toggleSwitchSlider"></span>
+                    </label>
+                </div>
+            </div>
+            <div class="settingsFieldContainer">
+                <div class="settingsFieldLeft">
+                    <span class="settingsFieldTitle"><%= lang('settings.launcherLogsTitle') %></span>
+                    <span class="settingsFieldDesc" id="launcherLogsDesc"><%= lang('settings.launcherLogsDesc') %></span>
+                </div>
+                <div class="settingsFieldRight">
+                    <button class="settingsAboutButton" id="openLauncherLogsButton" type="button" aria-label="<%= lang('settings.openLauncherLogsLabel') %>" aria-describedby="launcherLogsDesc"><%= lang('settings.openLauncherLogsButton') %></button>
+                </div>
+            </div>
+            <% } else { %>
             <div class="settingsFieldContainer">
                 <div class="settingsFieldLeft">
                     <span class="settingsFieldTitle"><%- lang('settings.allowPrereleaseTitle') %></span>
@@ -281,6 +305,7 @@
                     </label>
                 </div>
             </div>
+            <% } %>
             <div class="settingsFileSelContainer">
                 <div class="settingsFileSelContent">
                     <div class="settingsFieldTitle" id="settingsDataDirTitle"><%- lang('settings.dataDirectoryTitle') %></div>
@@ -311,10 +336,10 @@
                     <div id="settingsAboutCurrentVersion">
                         <div id="settingsAboutCurrentVersionCheck">&#10003;</div>
                         <div id="settingsAboutCurrentVersionDetails">
-                            <span id="settingsAboutCurrentVersionTitle"><%- lang('settings.stableRelease') %></span>
+                            <span id="settingsAboutCurrentVersionTitle"><%= previewRelease ? '미리보기' : lang('settings.stableRelease') %></span>
                             <div id="settingsAboutCurrentVersionLine">
                                 <span id="settingsAboutCurrentVersionText"><%- lang('settings.versionText') %></span>
-                                <span id="settingsAboutCurrentVersionValue">0.0.1-alpha.18</span>
+                                <span id="settingsAboutCurrentVersionValue"><%= previewRelease?.version ?? '0.0.1-alpha.18' %></span>
                             </div>
                         </div>
                     </div>
@@ -322,9 +347,10 @@
                 <div id="settingsAboutButtons">
                     <a href="<%- lang('settings.sourceGithubLink') %>" id="settingsAboutSourceButton" class="settingsAboutButton"><%- lang('settings.sourceGithub') %></a>
                     <!-- The following must be included in third-party usage. -->
-                    <!-- <a href="https://github.com/dscalzi/HeliosLauncher" id="settingsAboutSourceButton" class="settingsAboutButton">Original Source</a> -->
                     <a href="<%- lang('settings.supportLink') %>" id="settingsAboutSupportButton" class="settingsAboutButton"><%- lang('settings.support') %></a>
-                    <a href="#" id="settingsAboutDevToolsButton" class="settingsAboutButton"><%- lang('settings.devToolsConsole') %></a>
+                    <% if (!previewRelease) { %>
+                        <a href="#" id="settingsAboutDevToolsButton" class="settingsAboutButton"><%- lang('settings.devToolsConsole') %></a>
+                    <% } %>
                 </div>
             </div>
             <details class="settings-service-status">
@@ -336,14 +362,22 @@
             <div class="settingsChangelogContainer">
                 <div class="settingsChangelogContent">
                     <div class="settingsChangelogHeadline">
-                        <h2 class="settingsChangelogTitle"><%- lang('settings.changelog') %></h2>
+                        <h2 class="settingsChangelogTitle"><%= previewRelease?.title || lang('settings.changelog') %></h2>
                     </div>
                     <div class="settingsChangelogText">
-                        <%- lang('settings.noReleaseNotes') %>
+                        <% if (previewRelease?.notes.length) { %>
+                            <ul>
+                                <% for (const note of previewRelease.notes) { %>
+                                    <li><%= note %></li>
+                                <% } %>
+                            </ul>
+                        <% } else { %>
+                            <%- lang('settings.noReleaseNotes') %>
+                        <% } %>
                     </div>
                 </div>
                 <div class="settingsChangelogActions">
-                    <a class="settingsChangelogButton settingsAboutButton" href="#"><%- lang('settings.viewReleaseNotes') %></a>
+                    <a class="settingsChangelogButton settingsAboutButton" href="<%= previewRelease ? lang('settings.sourceGithubLink') + '/releases/tag/v' + previewRelease.version : '#' %>"><%- lang('settings.viewReleaseNotes') %></a>
                 </div>
             </div>
         </div>
@@ -376,7 +410,10 @@
                         <span id="settingsUpdateDownloadLabel"></span>
                         <span id="settingsUpdateDownloadPercent" aria-hidden="true">0%</span>
                     </div>
-                    <progress id="settingsUpdateDownloadBar" max="100" value="0" aria-labelledby="settingsUpdateDownloadLabel"></progress>
+                    <div class="update-progress-track">
+                        <progress id="settingsUpdateDownloadBar" max="100" value="0" aria-labelledby="settingsUpdateDownloadLabel"></progress>
+                        <span class="update-progress-fill" aria-hidden="true"></span>
+                    </div>
                     <span id="settingsUpdateDownloadSize"></span>
                 </div>
             </div>
@@ -392,5 +429,4 @@
             </div>
         </div>
     </div>
-    <script src="./assets/js/scripts/settings.js"></script>
 </div>

@@ -15,7 +15,7 @@
 Windows x64용 설치파일은 [최신 릴리스](https://github.com/AliceGameLand/AliceGameLand-Launcher/releases/latest)에서 받을 수 있습니다.
 
 1. `alice-gameland-setup-버전.exe`를 내려받아 실행합니다.
-2. 설치 위치를 확인하고 런처를 설치합니다. 호환되는 Java 25가 없으면 첫 플레이 때 자동으로 내려받습니다.
+2. 설치 위치를 확인하고 런처를 설치합니다. Java는 게임을 처음 실행할 때 준비합니다.
 3. 런처를 열고 Minecraft Java Edition을 보유한 Microsoft 계정으로 로그인합니다.
 4. 플레이할 서버를 선택한 뒤 **플레이**를 누릅니다.
 
@@ -32,7 +32,7 @@ Windows x64용 설치파일은 [최신 릴리스](https://github.com/AliceGameLa
 
 ## 런처 업데이트
 
-새 버전이 확인되면 런처에 업데이트 알림이 표시됩니다. **다운로드와 설치는 사용자가 버튼을 눌러 진행**하며, 백그라운드 자동 다운로드와 종료 시 자동 설치는 사용하지 않습니다.
+런처를 시작할 때 새 버전을 확인합니다. 새 버전이 있으면 다운로드와 서명 검증을 거쳐 설치한 뒤 다시 시작합니다. 다운로드에 실패하면 다시 시도하거나 현재 버전으로 실행할 수 있습니다. 사용 중 발견한 업데이트는 알림만 표시하며 게임을 모두 종료한 뒤 설치할 수 있습니다.
 
 업데이트와 설치파일 재실행 시 기존 설치 위치를 인식합니다. 게임 데이터는 프로그램 설치 폴더와 별도로 관리하며, 기존 계정과 설정을 유지하도록 구성되어 있습니다.
 
@@ -44,46 +44,21 @@ Windows의 기본 게임 데이터 경로는 `%APPDATA%\.alicegameland`이며, �
 
 ## 개발
 
-### 실행 환경
-
-- Node.js 22 및 npm
-- Windows 설치파일을 빌드하려면 Windows x64 환경
+Node.js 22와 Rust stable을 사용합니다. Windows x64 빌드에는 MSVC 빌드 도구와 WebView2가 필요합니다.
 
 ```powershell
-git clone https://github.com/AliceGameLand/AliceGameLand-Launcher.git
-cd AliceGameLand-Launcher
 npm ci
 npm start
-```
-
-Microsoft 로그인 설정은 `app/assets/config/auth.json`에서 관리합니다. 별도 런처를 개발하는 경우 본인 소유 Entra 애플리케이션의 클라이언트 ID를 사용하세요. 로컬 테스트에서는 `ALICE_MS_CLIENT_ID` 환경 변수로 덮어쓸 수 있습니다. 자세한 설정은 [Microsoft 인증 안내](docs/MicrosoftAuth.md)를 참고하세요.
-
-### 검증
-
-```powershell
 npm run lint
-node --test test/*.test.js
+npm test
+npm run dist:win
+cargo test --locked --manifest-path src-tauri/Cargo.toml
 ```
 
-### Windows 설치파일 빌드
-
-```powershell
-npm run runtime:prepare
-npm run dist:setup
-```
-
-`dist/custom-setup/`에 사용자용 설치파일, `.blockmap`, `latest.yml`이 생성됩니다. 설치 화면은 Electron으로 구현했으며, 실제 설치는 내부 NSIS 엔진으로 처리합니다. 이 명령은 릴리스를 게시하지 않습니다.
-
-### 주요 구조
-
-| 경로 | 역할 |
-| --- | --- |
-| `index.js` | Electron 메인 프로세스, 창 및 업데이트 관리 |
-| `app/` | EJS 화면, 스타일, 로그인·설정·게임 실행 코드 |
-| `installer/` | Windows 설치 화면과 설치 처리 |
-| `scripts/` | 설치파일 빌드 도구 |
-| `patches/` | 런처에서 사용하는 의존성 수정 사항 |
-| `test/` | 회귀 테스트 |
+- `app/`의 EJS와 공용 리소스를 `scripts/build-tauri-ui.mjs`에서 정적 화면으로 만듭니다.
+- `tauri-ui/`에는 런처와 설치 화면의 동작을, `src-tauri/src/`에는 게임 실행과 계정, 업데이트 처리를 구현합니다.
+- `build/launcher.nsi`는 Tauri의 Windows 설치 템플릿입니다. 설치와 제거 화면은 `installer/`를 사용합니다.
+- 정식 빌드에는 `ALICE_TAURI_UPDATE_PUBLIC_KEY`가 필요합니다. 배포 시 `scripts/prepare-tauri-update.mjs`로 업데이트 파일에 서명합니다.
 
 런처 자체의 설치파일과 업데이트는 이 저장소의 GitHub Releases에서 제공합니다. 서버 목록·모드·리소스팩 등 게임 배포 정보는 [AliceGameLand-Distribution](https://github.com/AliceGameLand/AliceGameLand-Distribution)에서 별도로 관리합니다.
 

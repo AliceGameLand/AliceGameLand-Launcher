@@ -1,0 +1,205 @@
+name: Tauri preview
+
+on:
+  push:
+    branches: [codex/tauri-migration]
+  workflow_dispatch:
+    inputs:
+      runtime:
+        description: Download and verify the pinned Java runtime on both platforms
+        type: boolean
+        default: false
+      game_files:
+        description: Prepare live NeoForge and Fabric game files without starting Minecraft
+        type: boolean
+        default: false
+      oauth:
+        description: Open and cancel the real Microsoft sign-in window
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: "!contains(github.event.head_commit.message, '[build-only]')"
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-2025
+            platform: windows-x64
+          - runner: macos-15
+            platform: macos-arm64
+    runs-on: ${{ matrix.runner }}
+    env:
+      ALICE_TAURI_UPDATE_PUBLIC_KEY: ${{ vars.ALICE_TAURI_UPDATE_PUBLIC_KEY }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - run: npm ci
+      - if: runner.os == 'Windows'
+        run: npm run lint
+      - if: runner.os == 'macOS'
+        run: |
+          npm run lint -- --rule '@stylistic/linebreak-style: off'
+      - run: npm run tauri:ui
+      - run: npm test
+      - run: cargo test --release --locked --manifest-path src-tauri/Cargo.toml
+      - name: Verify first Java 25 download and cache reuse
+        if: inputs.runtime || contains(github.event.head_commit.message, '[runtime]')
+        run: cargo test --release --locked --manifest-path src-tauri/Cargo.toml downloads_and_reuses_java_25 -- --ignored
+      - name: Verify real Minecraft and loader preparation
+        if: inputs.game_files || contains(github.event.head_commit.message, '[game-files]')
+        run: cargo test --release --locked --manifest-path src-tauri/Cargo.toml prepares_real_fabric_and_neoforge_launches -- --ignored --nocapture
+      - name: Verify local mod removal uses the system Trash
+        run: cargo test --release --locked --manifest-path src-tauri/Cargo.toml sends_only_the_selected_mod_to_os_trash -- --ignored
+      - if: runner.os == 'Windows'
+        run: npm run tauri -- build --ci --bundles nsis -- --locked
+      - name: Verify the Windows login screen
+        if: runner.os == 'Windows'
+        env:
+          VERIFY_OAUTH: ${{ inputs.oauth || contains(github.event.head_commit.message, '[oauth]') }}
+        run: |
+          $profile = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP "alice-startup-$([guid]::NewGuid())")
+          $env:ALICE_TAURI_TEST_PROFILE = $profile.FullName
+          $verifyOAuth = $env:VERIFY_OAUTH -eq 'true'
+          $env:ALICE_TAURI_VERIFY_LOGIN = if ($verifyOAuth) { 'oauth' } else { '1' }
+          $env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $profile.FullName 'webview'
+          $launcher = Start-Process -FilePath 'src-tauri/target/release/alice-gameland.exe' -WindowStyle Hidden -PassThru
+          try {
+            $receiptName = if ($verifyOAuth) { 'oauth-cancelled' } else { 'login-ready' }
+            $receipt = Join-Path $profile.FullName $receiptName
+            for ($attempt = 0; $attempt -lt 100; $attempt++) {
+              if (Test-Path -LiteralPath $receipt) { break }
+              if ($launcher.HasExited) { throw "Launcher exited with code $($launcher.ExitCode)" }
+              Start-Sleep -Milliseconds 500
+            }
+            if (!(Test-Path -LiteralPath $receipt)) { throw "Launcher did not report $receiptName" }
+            Write-Output "Windows launcher reported $receiptName"
+          } finally {
+            if (!$launcher.HasExited) { Stop-Process -Id $launcher.Id }
+          }
+      - if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v6
+        with:
+          name: tauri-windows-x64-portable
+          path: src-tauri/target/release/*.exe
+          if-no-files-found: error
+      - if: runner.os == 'Windows'
+        run: |
+          $setup = Get-ChildItem -LiteralPath src-tauri/target/release/bundle/nsis -Filter '*-setup.exe'
+          ./scripts/test-tauri-setup.ps1 -Installer $setup.FullName
+          node scripts/test-tauri-update.mjs $setup.FullName
+      - name: Verify the previous Windows executable is replaced
+        if: runner.os == 'Windows'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $fixture = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 'launcher executable rename')
+          gh release download v1.0.48 -R AliceGameLand/AliceGameLand-Launcher --pattern 'alice-gameland-setup-1.0.48.exe' --dir $fixture.FullName
+          if ($LASTEXITCODE) { throw 'Could not fetch the previous launcher' }
+          $target = Join-Path $fixture.FullName 'alice-gameland-launcher'
+          $old = Start-Process -FilePath (Join-Path $fixture.FullName 'alice-gameland-setup-1.0.48.exe') -ArgumentList "/S /currentuser /D=$target" -Wait -WindowStyle Hidden -PassThru
+          if ($old.ExitCode -ne 0 -or !(Test-Path -LiteralPath (Join-Path $target 'AliceGameLand-Tauri.exe'))) {
+            throw 'Previous launcher did not install'
+          }
+          $setup = Get-ChildItem -LiteralPath src-tauri/target/release/bundle/nsis -Filter '*-setup.exe'
+          $env:ALICE_TAURI_TEST_PROFILE = $fixture.FullName
+          $env:ALICE_TAURI_VERIFY_LEGACY_TRANSITION = '1'
+          $updated = Start-Process -FilePath $setup.FullName -ArgumentList '--updated','--force-run' -WindowStyle Hidden -PassThru
+          if (!$updated.WaitForExit(60000)) { throw 'Upgrade wizard timed out' }
+          if ($updated.ExitCode -ne 0 -or !(Test-Path -LiteralPath (Join-Path $target 'AliceGameLand.exe')) -or
+              (Test-Path -LiteralPath (Join-Path $target 'AliceGameLand-Tauri.exe'))) {
+            throw 'Upgrade did not replace the previous executable'
+          }
+          Remove-Item Env:ALICE_TAURI_TEST_PROFILE, Env:ALICE_TAURI_VERIFY_LEGACY_TRANSITION
+          $worker = Join-Path $fixture.FullName 'remove-worker.exe'
+          Copy-Item -LiteralPath (Join-Path $target 'Uninstall AliceGameLand.exe') -Destination $worker
+          $removed = Start-Process -FilePath $worker -ArgumentList "/S /currentuser _?=$target" -Wait -WindowStyle Hidden -PassThru
+          if ($removed.ExitCode -ne 0) { throw 'Upgrade fixture cleanup failed' }
+      - name: Verify legacy launcher upgrades to Tauri in the same folder
+        if: runner.os == 'Windows'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $fixture = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 'legacy transition')
+          gh release download v1.0.43 -R AliceGameLand/AliceGameLand-Launcher --pattern 'alice-gameland-setup-1.0.43.exe' --dir $fixture.FullName
+          if ($LASTEXITCODE) { throw 'Could not fetch legacy launcher reference' }
+          $legacy = Join-Path $fixture.FullName 'alice-gameland-setup-1.0.43.exe'
+          $target = Join-Path $fixture.FullName 'alice-gameland-launcher'
+          $original = Start-Process -FilePath $legacy -ArgumentList "/S /currentuser /D=$target" -Wait -WindowStyle Hidden -PassThru
+          if ($original.ExitCode -ne 0 -or !(Test-Path -LiteralPath (Join-Path $target 'Uninstall 앨리스의 게임랜드.exe'))) {
+            throw 'legacy launcher reference did not install'
+          }
+          $data = New-Item -ItemType Directory -Force -Path (Join-Path $env:APPDATA '.alicegameland/instances')
+          $gameFile = Join-Path $data.FullName 'keep.txt'
+          Set-Content -LiteralPath $gameFile -Value 'game-fixture'
+          $config = New-Item -ItemType Directory -Force -Path (Join-Path $env:APPDATA '앨리스의 게임랜드')
+          $settings = Join-Path $config.FullName 'config.json'
+          Set-Content -LiteralPath $settings -Value '{}'
+          $setup = Get-ChildItem -LiteralPath src-tauri/target/release/bundle/nsis -Filter '*-setup.exe'
+          $env:ALICE_TAURI_TEST_PROFILE = $fixture.FullName
+          $env:ALICE_TAURI_VERIFY_LEGACY_TRANSITION = '1'
+          $installer = Start-Process -FilePath $setup.FullName -ArgumentList '--updated','--force-run' -WindowStyle Hidden -PassThru
+          if (!$installer.WaitForExit(60000) -or $installer.ExitCode -ne 0) { throw 'legacy launcher transition failed' }
+          if (!(Test-Path -LiteralPath (Join-Path $target 'AliceGameLand.exe')) -or
+              (Test-Path -LiteralPath (Join-Path $target '앨리스의 게임랜드.exe')) -or
+              (Test-Path -LiteralPath 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\3d6e8bdf-a47b-5327-b17b-ac5678029a9c') -or
+              (Get-Content -LiteralPath $gameFile) -ne 'game-fixture' -or
+              (Get-Content -LiteralPath $settings) -ne '{}') {
+            throw 'Migration did not preserve game and configuration or left legacy launcher registered'
+          }
+      - if: runner.os == 'macOS'
+        run: npm run tauri -- build --ci -- --locked
+      - if: runner.os == 'macOS'
+        shell: bash
+        env:
+          VERIFY_OAUTH: ${{ inputs.oauth || contains(github.event.head_commit.message, '[oauth]') }}
+        run: |
+          profile=$(mktemp -d "$RUNNER_TEMP/alice-startup.XXXXXX")
+          mount="$profile/mount"
+          mkdir "$mount" "$profile/앨리스의 게임랜드"
+          dmg=$(find src-tauri/target/release/bundle/dmg -maxdepth 1 -name '*.dmg' -print -quit)
+          hdiutil attach -readonly -nobrowse -mountpoint "$mount" "$dmg"
+          pid=
+          trap 'if [ -n "$pid" ]; then kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; fi; hdiutil detach "$mount"' EXIT
+          app=$(find "$mount" -maxdepth 1 -name '*.app' -print -quit)
+          executable=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")
+          launcher="$app/Contents/MacOS/$executable"
+          test "$(lipo -archs "$launcher")" = arm64
+          node scripts/test-tauri-update.mjs "$app"
+          printf '%s\n' '{"settings":{"game":{"fullscreen":true}},"authenticationDatabase":{"fixture":true}}' > "$profile/앨리스의 게임랜드/config.json"
+          login_mode=1
+          receipt=login-ready
+          if [ "$VERIFY_OAUTH" = true ]; then
+            login_mode=oauth
+            receipt=oauth-cancelled
+          fi
+          ALICE_TAURI_TEST_PROFILE="$profile" ALICE_TAURI_VERIFY_LOGIN="$login_mode" "$launcher" > "$profile/startup.log" 2>&1 &
+          pid=$!
+          for attempt in {1..100}; do
+            test -s "$profile/$receipt" && break
+            kill -0 "$pid" 2>/dev/null || { cat "$profile/startup.log"; exit 1; }
+            sleep 0.5
+          done
+          test -s "$profile/$receipt" || { cat "$profile/startup.log"; exit 1; }
+          sleep 2
+          kill -0 "$pid" 2>/dev/null || { cat "$profile/startup.log"; exit 1; }
+          node -e 'const assert = require("node:assert/strict"); const data = require(process.argv[1]); assert.equal(data.settings.game.fullscreen, true); assert.equal(data.authenticationDatabase, undefined)' "$profile/preferences.json"
+          echo "Packaged launcher reported $receipt on $(uname -m) and imported legacy preferences"
+          mkdir -p dist/tauri-macos-update
+          tar -czf dist/tauri-macos-update/alice-gameland-arm64.app.tar.gz -C "$mount" "$(basename "$app")"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: tauri-${{ matrix.platform }}
+          path: |
+            src-tauri/target/release/bundle/nsis/*-setup.exe
+            src-tauri/target/release/bundle/dmg/*.dmg
+            dist/tauri-macos-update/*.app.tar.gz
+          if-no-files-found: error
