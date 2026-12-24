@@ -371,6 +371,7 @@ pub struct Launch {
 struct PreparedLaunch {
     command: Command,
     natives: tempfile::TempDir,
+    presence: Option<(String, Option<String>)>,
 }
 
 fn prepare_launch(
@@ -533,7 +534,11 @@ fn prepare_launch(
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
-    Ok(PreparedLaunch { command, natives })
+    Ok(PreparedLaunch {
+        command,
+        natives,
+        presence: Some((server.name, server.icon)),
+    })
 }
 
 pub enum ProcessEvent {
@@ -562,14 +567,17 @@ fn start_game(
     PreparedLaunch {
         mut command,
         natives,
+        presence,
     }: PreparedLaunch,
     detached: bool,
     on_event: impl Fn(ProcessEvent) + Send + 'static,
 ) -> Result<u32> {
     let mut child = command.spawn()?;
     let pid = child.id();
+    let activity = presence.map(|(name, icon)| crate::discord::start(pid, name, icon));
     on_event(ProcessEvent::Started);
     let finish = move |status| {
+        drop(activity);
         drop(natives);
         on_event(ProcessEvent::Exited(status));
     };
@@ -661,7 +669,11 @@ mod tests {
                 let natives = tempfile::tempdir()?;
                 let (exited, result) = std::sync::mpsc::channel();
                 let pid = start_game(
-                    PreparedLaunch { command, natives },
+                    PreparedLaunch {
+                        command,
+                        natives,
+                        presence: None,
+                    },
                     detached,
                     move |event| {
                         if let ProcessEvent::Exited(status) = event {
