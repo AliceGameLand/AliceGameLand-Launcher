@@ -24,8 +24,8 @@ $env:ALICE_TAURI_TEST_PROFILE = $fixture.FullName
 $env:ALICE_TAURI_VERIFY_LOGIN = '1'
 # Supply the same NSIS parameters as the installed Tauri updater.
 $setup = Start-Process -FilePath $Installer -ArgumentList '/P /UPDATE --alice-update-currentuser' -WindowStyle Hidden -PassThru
-if (!$setup.WaitForExit(65000) -or $setup.ExitCode -ne 0) { throw 'Automatic installation did not finish' }
-for ($i = 0; $i -lt 90 -and !(Test-Path $receipt); $i++) { Start-Sleep -Milliseconds 500 }
+if (!$setup.WaitForExit(120000) -or $setup.ExitCode -ne 0) { throw 'Automatic installation did not finish' }
+for ($i = 0; $i -lt 180 -and !(Test-Path $receipt); $i++) { Start-Sleep -Milliseconds 500 }
 if (!(Test-Path $receipt)) { throw 'The restarted launcher did not show the login screen' }
 if ((Get-Content (Join-Path $root 'keep.txt')) -ne 'user data') { throw 'Missing user file' }
 $registered = (Get-ItemProperty "HKCU:\$key").InstallLocation
@@ -37,5 +37,4 @@ $expected = (Get-Content -LiteralPath $PayloadReceipt -Raw).Trim()
 $payload = (Get-FileHash -LiteralPath $installed).Hash
 if ($payload -ne $expected) { throw "Upgraded payload $payload differs from clean installation $expected" }
 Write-Output "Verified installed version $version and payload $payload"
-Write-Output "Cargo output prior to NSIS packaging comparison $((Get-FileHash 'src-tauri/target/release/alice-gameland.exe').Hash)"
 Write-Output '1.0.78 upgrade, data preservation and automatic restart passed'

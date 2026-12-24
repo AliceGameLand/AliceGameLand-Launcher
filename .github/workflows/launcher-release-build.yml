@@ -42,12 +42,6 @@ jobs:
           $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
           New-Item -ItemType Directory -Path dist/tauri-setup | Out-Null
           Copy-Item -LiteralPath $setup.FullName -Destination "dist/tauri-setup/alice-gameland-$version-setup.exe"
-      - name: Test installation and removal for both scopes
-        if: runner.os == 'Windows'
-        run: ./scripts/test-tauri-setup.ps1 -Installer (Get-Item 'dist/tauri-setup/*-setup.exe').FullName -PayloadReceipt dist/payload.sha256
-      - name: Test automatic upgrade from 1.0.78 and restart
-        if: runner.os == 'Windows'
-        run: ./scripts/test-upgrade.ps1 -Installer (Get-Item 'dist/tauri-setup/*-setup.exe').FullName -PayloadReceipt dist/payload.sha256
       - if: runner.os == 'macOS'
         run: |
           npm run tauri -- build --ci --bundles app,dmg -- --locked
@@ -63,3 +57,15 @@ jobs:
             src-tauri/target/release/bundle/dmg/*.dmg
             dist/tauri-macos-update/*.app.tar.gz
           if-no-files-found: error
+  verify-windows:
+    needs: package
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v6
+        with:
+          name: launcher-windows-x64
+      - name: Test installation and removal for both scopes
+        run: ./scripts/test-tauri-setup.ps1 -Installer (Get-Item 'dist/tauri-setup/*-setup.exe').FullName -PayloadReceipt dist/payload.sha256
+      - name: Test automatic upgrade from 1.0.78 and restart
+        run: ./scripts/test-upgrade.ps1 -Installer (Get-Item 'dist/tauri-setup/*-setup.exe').FullName -PayloadReceipt dist/payload.sha256
