@@ -21,4 +21,4 @@ Code-led extension of the established identity. User explicitly rejected a reski
 Actual bytes determine file verification percentage; installation is indeterminate because the backend has no reliable percentage callback. Prevent duplicate installation and closing during writes. Report errors with retry; never stop a running launcher or game automatically. Respect reduced motion.
 
 ## FINISH
-Inspect 720x520 and 640x480, long paths, keyboard focus, error/retry and complete states in isolated Electron. Keep preferred one-line home server names. Build Windows EXE without publishing. Fresh finish review and documentation required.
+Inspect 720x520 and 640x480, long paths, keyboard focus, error/retry and complete states in isolated Tauri. Keep preferred one-line home server names. Build Windows EXE without publishing. Fresh finish review and documentation required.

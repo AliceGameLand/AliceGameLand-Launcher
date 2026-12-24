@@ -16,7 +16,7 @@ Select a server, prepare its client files, and launch Minecraft with the player'
 
 ## Capabilities and Constraints
 
-The Electron renderer uses EJS and shared CSS. The distribution index supplies server order, icons and metadata. The existing account, updater, settings and launch paths own their state.
+The Tauri renderer uses EJS and shared CSS. The distribution index supplies server order, icons and metadata. The existing account, updater, settings and launch paths own their state.
 
 ## Brand Commitments
 
