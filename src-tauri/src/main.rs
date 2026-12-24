@@ -7,6 +7,7 @@ mod about;
 mod artifacts;
 mod client_defaults;
 mod auth;
+mod discord;
 mod distribution;
 mod game;
 mod instance_settings;

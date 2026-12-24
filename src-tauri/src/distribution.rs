@@ -31,6 +31,8 @@ pub struct Distribution {
 pub struct Server {
     pub id: String,
     pub name: String,
+    #[serde(default, skip_serializing)]
+    pub icon: Option<String>,
     #[serde(default)]
     pub description: String,
     #[serde(default)]

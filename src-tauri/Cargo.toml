@@ -1,6 +1,6 @@
 [package]
 name = "alice-gameland"
-version = "1.0.79"
+version = "1.0.80"
 edition = "2021"
 
 [build-dependencies]
@@ -28,7 +28,7 @@ zip = { version = "2", default-features = false, features = ["deflate"] }
 base64 = "0.22"
 getrandom = "0.3"
 keyring = { version = "3.6", features = ["apple-native", "windows-native"] }
-tokio = { version = "1", features = ["io-util", "net", "sync", "time"] }
+tokio = { version = "1", features = ["io-util", "macros", "net", "sync", "time"] }
 sysinfo = { version = "0.40", default-features = false, features = ["system"] }
 hickory-resolver = "0.26"
 [target.'cfg(any(windows, target_os = "macos"))'.dependencies]
