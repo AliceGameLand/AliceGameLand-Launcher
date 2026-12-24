@@ -2,9 +2,8 @@
 <head>
     <meta charset="utf-8" http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-In6B8teKZQll5heMl9bS7CESTbGvuAt3VVV86BUQBDk='"/>
     <title><%= lang('app.title') %></title>
-    <script src="./assets/js/scripts/uicore.js"></script>
-    <script src="./assets/js/scripts/uibinder.js"></script>
     <link type="text/css" rel="stylesheet" href="./assets/css/launcher.css">
+    <script type="module" src="./launcher.mjs"></script>
 </head>
 <body class="launcher-starting">
     <%- include('frame') %>
@@ -23,6 +22,10 @@
                 <div id="loadingTitle"><%= lang('app.title') %></div>
                 <div id="loadingSubtitle"><%= lang('app.loading') %></div>
                 <div id="loadingBar" aria-hidden="true"></div>
+                <div id="updateRecovery" hidden>
+                    <button id="updateRetry" type="button">다시 시도</button>
+                    <button id="updateSkip" type="button">현재 버전으로 실행</button>
+                </div>
             </div>
         </div>
     </div>

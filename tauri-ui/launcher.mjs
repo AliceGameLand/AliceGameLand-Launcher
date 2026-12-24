@@ -1,4 +1,5 @@
 /* global document, window */
+import { runStartupUpdate } from './startup-update.mjs'
 import serverArt from './assets/js/serverart.js.mjs'
 import serverIcon from './assets/js/servericon.js.mjs'
 import uiClick from './assets/js/uiclick.js.mjs'
@@ -596,7 +597,6 @@ function bindUpdates({ version, updatesAvailable }) {
     }
 
     button.addEventListener('click', install)
-    window.setTimeout(check, 1500)
     window.setInterval(check, 30 * 60 * 1000)
 }
 
@@ -1043,6 +1043,7 @@ retryVisibility.addEventListener('click', async () => {
     }
 })
 
+await runStartupUpdate(core, byId)
 try {
     const profile = await core.invoke('account_profile')
     if (profile) await showAuthenticated(profile)

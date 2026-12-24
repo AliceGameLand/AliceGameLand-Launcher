@@ -555,6 +555,24 @@ input { caret-color: var(--blue); accent-color: var(--blue); }
     animation: loadSlide 1.6s ease-in-out infinite;
 }
 
+#loadingBar.determinate::before {
+    animation: none;
+    width: var(--received);
+}
+#updateRecovery { margin-top: 14px; }
+#updateRecovery button {
+    cursor: pointer;
+    padding: 9px 14px;
+    border: 1px solid #ffffff75;
+    border-radius: 8px;
+    color: #fff;
+    background: #182426bb;
+    font: inherit;
+    font-size: 13px;
+}
+#updateRecovery #updateRetry { background: #fff; color: #172220; margin-right: 6px; }
+#updateRecovery button:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+
 @keyframes loadEnter {
     from { opacity: 0; transform: translateY(8px); }
     to { opacity: 1; transform: translateY(0); }

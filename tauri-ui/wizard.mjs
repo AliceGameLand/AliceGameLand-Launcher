@@ -18,7 +18,11 @@ if (frame.label === 'setup-wizard') {
         progress: callback => { onProgress = callback }
     }
     await import('./setup.mjs')
-    if (info.verifyElectronTransition) {
+    // Only the registered launcher's scoped update request may skip the wizard.
+    if (info.automaticUpdate) {
+        await document.getElementById('install').onclick()
+        if (!document.getElementById('complete').hidden) await document.getElementById('launch').onclick()
+    } else if (info.verifyLegacyTransition) {
         const button = document.getElementById('install')
         await button.onclick()
         if (!document.getElementById('complete').hidden) await frame.close()

@@ -7,7 +7,9 @@ use tauri::{ipc::Channel, AppHandle, State};
 use tauri_plugin_updater::{Update, UpdaterExt};
 use tokio::sync::Mutex;
 
-use crate::{game, Launcher};
+use crate::Launcher;
+
+pub static GAME_SESSIONS: tokio::sync::RwLock<()> = tokio::sync::RwLock::const_new(());
 
 const PUBLIC_KEY: Option<&str> = option_env!("ALICE_TAURI_UPDATE_PUBLIC_KEY");
 const STABLE_FEED: &str = "https://github.com/AliceGameLand/AliceGameLand-Launcher/releases/latest/download/tauri-update.json";
@@ -83,10 +85,9 @@ async fn check_feed(
         .endpoints(vec![Url::parse(feed).map_err(|_| CHECK_FAILED)?])
         .map_err(|_| CHECK_FAILED)?
         .configure_client(|client| client.https_only(true))
-        .timeout(Duration::from_secs(15))
+        .timeout(Duration::from_secs(6))
         .version_comparator(move |current, remote| is_newer(&current, &remote.version, prerelease))
-        .restart_after_install(false)
-        .on_before_exit(game::stop_attached);
+        .restart_after_install(false);
     #[cfg(windows)]
     let updater = updater.installer_arg(
         crate::wizard::update_scope_for_running_install()
@@ -111,7 +112,7 @@ pub async fn check_launcher_update(
     updates: State<'_, Updates>,
 ) -> Result<Option<AvailableUpdate>, String> {
     if !available() {
-        return Err(UNAVAILABLE.into());
+        return Ok(None);
     }
     let mut pending = updates
         .0
@@ -220,6 +221,9 @@ pub async fn install_launcher_update(
     if !available() {
         return Err(UNAVAILABLE.into());
     }
+    let _exclusive = GAME_SESSIONS
+        .try_write()
+        .map_err(|_| "게임을 모두 종료한 뒤 런처를 업데이트해 주세요.")?;
     let pending = updates
         .0
         .try_lock()

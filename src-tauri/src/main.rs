@@ -560,6 +560,10 @@ async fn play_server(
     app: AppHandle,
     launcher: State<'_, Launcher>,
 ) -> Result<u32, String> {
+    // Hold a read guard until the process exits, including detached sessions.
+    let session_guard = updater::GAME_SESSIONS
+        .try_read()
+        .map_err(|_| "런처 업데이트를 마친 뒤 게임을 실행해 주세요.")?;
     launcher.log("Game launch requested");
     let profile = auth::account_profile(app.clone())
         .await
@@ -607,6 +611,7 @@ async fn play_server(
     }
     tauri::async_runtime::spawn_blocking(move || {
         game::play(launch, session, progress, move |event| {
+            let _session = &session_guard;
             let launcher = app.state::<Launcher>();
             match event {
                 game::ProcessEvent::Started => {

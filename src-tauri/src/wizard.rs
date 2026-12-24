@@ -45,9 +45,9 @@ const PREVIEW_FOLDER: &str = "alice-gameland-tauri-preview";
 const LAUNCHER: &str = "AliceGameLand.exe";
 const OLD_LAUNCHER: &str = "AliceGameLand-Tauri.exe";
 const UNINSTALLER: &str = "Uninstall AliceGameLand.exe";
-const ELECTRON_KEY: PCWSTR = w!(r"Software\3d6e8bdf-a47b-5327-b17b-ac5678029a9c");
-const ELECTRON_EXE: &str = "앨리스의 게임랜드.exe";
-const ELECTRON_UNINSTALLER: &str = "Uninstall 앨리스의 게임랜드.exe";
+const LEGACY_KEY: PCWSTR = w!(r"Software\3d6e8bdf-a47b-5327-b17b-ac5678029a9c");
+const LEGACY_EXE: &str = "앨리스의 게임랜드.exe";
+const LEGACY_UNINSTALLER: &str = "Uninstall 앨리스의 게임랜드.exe";
 const INSTALL_KEY: PCWSTR = w!(r"Software\69bd89cc-35ff-5408-9b98-972ba4fb446c");
 const INVALID_PATH: &str = "설치할 폴더를 다시 선택해 주세요.";
 const RUNNING: &str = "실행 중인 런처를 닫은 뒤 다시 시도해 주세요.";
@@ -216,9 +216,9 @@ fn update_target(scope: Option<Scope>) -> Option<UpdateTarget> {
             .find_map(registered_update_target)
             .or_else(|| {
                 [Scope::User, Scope::All].into_iter().find_map(|mode| {
-                    let destination = registered_location(mode, ELECTRON_KEY)?;
-                    (destination.join(ELECTRON_EXE).is_file()
-                        && destination.join(ELECTRON_UNINSTALLER).is_file())
+                    let destination = registered_location(mode, LEGACY_KEY)?;
+                    (destination.join(LEGACY_EXE).is_file()
+                        && destination.join(LEGACY_UNINSTALLER).is_file())
                     .then_some(UpdateTarget { destination, mode })
                 })
             }),
@@ -254,7 +254,8 @@ struct Info {
     defaults: Option<Defaults>,
     update_target: Option<UpdateTarget>,
     verify_removal_window: Option<String>,
-    verify_electron_transition: bool,
+    verify_legacy_transition: bool,
+    automatic_update: bool,
 }
 
 #[tauri::command]
@@ -283,13 +284,20 @@ fn wizard_info(app: tauri::AppHandle, state: State<'_, Wizard>) -> Result<Info, 
         version: app.package_info().version.to_string(),
         defaults,
         update_target: state.update_target.clone(),
+        automatic_update: matches!(
+            state.mode,
+            Mode::Install {
+                update_scope: Some(_),
+                ..
+            }
+        ),
         verify_removal_window: verified,
-        verify_electron_transition: env::var_os("ALICE_TAURI_VERIFY_ELECTRON_TRANSITION").is_some()
+        verify_legacy_transition: env::var_os("ALICE_TAURI_VERIFY_LEGACY_TRANSITION").is_some()
             && state.update_target.as_ref().is_some_and(|target| {
                 target.mode == Scope::User
                     && crate::test_profile().ok().flatten().as_deref()
                         == target.destination.parent()
-                    && [ELECTRON_EXE, OLD_LAUNCHER]
+                    && [LEGACY_EXE, OLD_LAUNCHER]
                         .into_iter()
                         .any(|name| target.destination.join(name).is_file())
             }),
@@ -533,7 +541,7 @@ impl Outcome {
     }
 }
 
-fn remove_electron(target: &Path, scope: Scope) -> Result<(), String> {
+fn remove_legacy(target: &Path, scope: Scope) -> Result<(), String> {
     let data_root = env::var_os("APPDATA")
         .map(PathBuf::from)
         .ok_or(INVALID_PATH)?;
@@ -556,7 +564,7 @@ fn remove_electron(target: &Path, scope: Scope) -> Result<(), String> {
     if contains_data {
         return Err("런처 설치 폴더에 게임 파일이나 설정이 있어요. 게임 데이터 폴더를 옮긴 뒤 다시 시도해 주세요.".into());
     }
-    let worker = target.join(ELECTRON_UNINSTALLER);
+    let worker = target.join(LEGACY_UNINSTALLER);
     let args = format!(
         r#"/S {} --updated --alice-wizard-root="{}""#,
         scope.flag(),
@@ -566,13 +574,13 @@ fn remove_electron(target: &Path, scope: Scope) -> Result<(), String> {
         run_worker(&worker, &args, true)?;
     } else {
         let temporary = tempfile::tempdir().map_err(|_| INVALID_PATH)?;
-        let copied = temporary.path().join(ELECTRON_UNINSTALLER);
+        let copied = temporary.path().join(LEGACY_UNINSTALLER);
         fs::copy(&worker, &copied).map_err(|_| "기존 런처 제거 파일을 준비하지 못했어요.")?;
         run_worker(&copied, &format!("{args} _?={}", target.display()), false)?;
     }
     let deadline = Instant::now() + Duration::from_secs(15);
-    while target.join(ELECTRON_EXE).exists()
-        || registered_location(scope, ELECTRON_KEY).as_deref() == Some(target)
+    while target.join(LEGACY_EXE).exists()
+        || registered_location(scope, LEGACY_KEY).as_deref() == Some(target)
     {
         if Instant::now() >= deadline {
             return Err("기존 런처 제거가 끝나지 않았어요. 런처를 닫고 다시 시도해 주세요.".into());
@@ -585,7 +593,7 @@ fn remove_electron(target: &Path, scope: Scope) -> Result<(), String> {
 pub(crate) fn clear_legacy_updater_cache() {
     if [Scope::User, Scope::All]
         .into_iter()
-        .any(|scope| registered_location(scope, ELECTRON_KEY).is_some())
+        .any(|scope| registered_location(scope, LEGACY_KEY).is_some())
     {
         return;
     }
@@ -642,11 +650,11 @@ fn install(
         (destination(&options.destination)?, options.mode)
     };
     if !updating
-        && registered_location(mode, ELECTRON_KEY).as_ref() == Some(&target)
-        && target.join(ELECTRON_EXE).is_file()
-        && target.join(ELECTRON_UNINSTALLER).is_file()
+        && registered_location(mode, LEGACY_KEY).as_ref() == Some(&target)
+        && target.join(LEGACY_EXE).is_file()
+        && target.join(LEGACY_UNINSTALLER).is_file()
     {
-        remove_electron(&target, mode)?;
+        remove_legacy(&target, mode)?;
     }
     if !updating {
         match fs::read_dir(&target) {
