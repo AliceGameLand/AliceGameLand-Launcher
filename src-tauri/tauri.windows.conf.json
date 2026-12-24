@@ -1,3 +1,13 @@
 {
-  "bundle": { "targets": ["nsis"] }
+  "bundle": {
+    "targets": ["nsis"],
+    "windows": {
+      "webviewInstallMode": { "type": "embedBootstrapper" },
+      "nsis": {
+        "template": "../build/launcher.nsi",
+        "installerIcon": "../build/icon.ico",
+        "compression": "lzma"
+      }
+    }
+  }
 }

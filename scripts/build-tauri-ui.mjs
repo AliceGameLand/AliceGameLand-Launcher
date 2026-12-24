@@ -24,15 +24,11 @@ const tauriRelease = {
 }
 
 // Compile the existing templates once. The desktop app serves static assets.
-const markup = await ejs.renderFile(path.join(app, 'app.ejs'), {
+const html = await ejs.renderFile(path.join(app, 'app.ejs'), {
     lang: language.queryEJS,
     process: { platform: process.platform },
     tauriRelease
 })
-const html = markup.replace(
-    /<script src="\.\/assets\/js\/scripts\/[^"]+"\s*><\/script>/g,
-    ''
-).replace('</head>', '    <script type="module" src="./launcher.mjs"></script>\n</head>')
 
 await mkdir(output, { recursive: true })
 const assets = [
@@ -49,19 +45,16 @@ for (const asset of assets) {
     await cp(path.join(app, 'assets', asset), destination, { recursive: true })
 }
 await mkdir(path.join(output, 'assets', 'js'), { recursive: true })
-for (const name of ['artworktransition.js.mjs']) {
-    await rm(path.join(output, 'assets', 'js', name), { force: true })
-}
 for (const name of ['serverart.js', 'servericon.js', 'uiclick.js']) {
     const source = path.join(app, 'assets', 'js', name)
     const code = await readFile(source, 'utf8')
-    // Keep the canonical Electron modules and expose their exports to the new renderer.
+    // Share the same helpers between the WebView and Node tests.
     await writeFile(path.join(output, 'assets', 'js', name + '.mjs'),
         'const module = { exports: {} }; const exports = module.exports;\n' + code + '\nexport default module.exports;\n')
 }
 await cp(path.join(root, 'tauri-ui', 'launcher.mjs'), path.join(output, 'launcher.mjs'))
 await cp(path.join(root, 'tauri-ui', 'java-settings.mjs'), path.join(output, 'java-settings.mjs'))
-for (const module of ['skin-settings.mjs', 'skin-preview.mjs', 'skin-library.mjs', 'cape-picker.mjs']) {
+for (const module of ['startup-update.mjs', 'skin-settings.mjs', 'skin-preview.mjs', 'skin-library.mjs', 'cape-picker.mjs']) {
     await cp(path.join(root, 'tauri-ui', module), path.join(output, module))
 }
 await writeFile(path.join(output, 'index.html'), html)

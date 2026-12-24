@@ -1,6 +1,6 @@
 {
   "name": "alice-gameland-launcher",
-  "version": "1.0.78",
+  "version": "1.0.79",
   "productName": "앨리스의 게임랜드",
   "description": "앨리스의 게임랜드 Minecraft 런처",
   "author": "JooHwan Kim <gptnr2140@gmail.com>",
@@ -10,17 +10,14 @@
     "url": "https://github.com/AliceGameLand/AliceGameLand-Launcher/issues"
   },
   "private": true,
-  "main": "index.js",
   "scripts": {
-    "start": "electron .",
-    "postinstall": "patch-package",
-    "runtime:prepare": "node scripts/prepare-bundled-java.mjs",
-    "dist": "electron-builder build",
-    "dist:setup": "node scripts/build-setup.mjs",
-    "dist:win": "npm run runtime:prepare && npm run dist -- -w",
-    "dist:mac": "npm run dist -- -m",
-    "dist:linux": "npm run dist -- -l",
+    "start": "tauri dev",
+    "dist": "tauri build",
+    "dist:setup": "tauri build --bundles nsis -- --locked",
+    "dist:win": "npm run dist:setup",
+    "dist:mac": "tauri build --bundles app,dmg -- --locked",
     "lint": "eslint .",
+    "test": "node --test test/*.test.js",
     "tauri": "tauri",
     "tauri:ui": "node scripts/build-tauri-ui.mjs"
   },
@@ -28,29 +25,18 @@
     "node": "22.x.x"
   },
   "dependencies": {
-    "@electron/remote": "^2.1.3",
-    "adm-zip": "^0.5.16",
-    "discord-rpc-patch": "^4.0.1",
     "ejs": "^3.1.10",
-    "ejs-electron": "^3.0.0",
-    "electron-updater": "^6.7.3",
-    "fs-extra": "^11.3.3",
-    "github-syntax-dark": "^0.5.0",
-    "got": "^11.8.5",
-    "helios-core": "~2.3.0",
-    "helios-distribution-types": "^1.3.0",
-    "jquery": "^3.7.1",
     "lodash.merge": "^4.6.2",
     "semver": "^7.7.3",
     "toml": "^3.0.0"
   },
   "devDependencies": {
+    "@eslint/js": "^9.39.2",
     "@stylistic/eslint-plugin": "^5.6.1",
     "@tauri-apps/cli": "2.12.4",
-    "electron": "^39.2.7",
-    "electron-builder": "^26.4.0",
     "eslint": "^9.39.2",
-    "patch-package": "^8.0.0"
+    "globals": "^14.0.0",
+    "js-yaml": "^4.1.1"
   },
   "repository": {
     "type": "git",

@@ -150,5 +150,5 @@ foreach ($mode in $Scope) {
 }
 
 if ((Get-FileHash -LiteralPath $legacyCache -ErrorAction SilentlyContinue).Hash -ne $legacyBefore) {
-    throw 'The Tauri installer changed the Electron updater cache'
+    throw 'The Tauri installer changed the legacy updater cache'
 }

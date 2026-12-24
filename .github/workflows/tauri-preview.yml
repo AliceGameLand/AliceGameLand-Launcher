@@ -5,10 +5,6 @@ on:
     branches: [codex/tauri-migration]
   workflow_dispatch:
     inputs:
-      benchmark:
-        description: Compare launcher performance with Electron v1.0.41
-        type: boolean
-        default: false
       runtime:
         description: Download and verify the pinned Java runtime on both platforms
         type: boolean
@@ -53,6 +49,7 @@ jobs:
         run: |
           npm run lint -- --rule '@stylistic/linebreak-style: off'
       - run: npm run tauri:ui
+      - run: npm test
       - run: cargo test --release --locked --manifest-path src-tauri/Cargo.toml
       - name: Verify first Java 25 download and cache reuse
         if: inputs.runtime || contains(github.event.head_commit.message, '[runtime]')
@@ -63,7 +60,7 @@ jobs:
       - name: Verify local mod removal uses the system Trash
         run: cargo test --release --locked --manifest-path src-tauri/Cargo.toml sends_only_the_selected_mod_to_os_trash -- --ignored
       - if: runner.os == 'Windows'
-        run: npm run tauri -- build --ci --no-bundle -- --locked
+        run: npm run tauri -- build --ci --bundles nsis -- --locked
       - name: Verify the Windows login screen
         if: runner.os == 'Windows'
         env:
@@ -95,10 +92,8 @@ jobs:
           path: src-tauri/target/release/*.exe
           if-no-files-found: error
       - if: runner.os == 'Windows'
-        run: node scripts/build-tauri-setup.mjs
-      - if: runner.os == 'Windows'
         run: |
-          $setup = Get-ChildItem -LiteralPath dist/tauri-setup -Filter '*-setup.exe'
+          $setup = Get-ChildItem -LiteralPath src-tauri/target/release/bundle/nsis -Filter '*-setup.exe'
           ./scripts/test-tauri-setup.ps1 -Installer $setup.FullName
           node scripts/test-tauri-update.mjs $setup.FullName
       - name: Verify the previous Windows executable is replaced
@@ -110,37 +105,37 @@ jobs:
           gh release download v1.0.48 -R AliceGameLand/AliceGameLand-Launcher --pattern 'alice-gameland-setup-1.0.48.exe' --dir $fixture.FullName
           if ($LASTEXITCODE) { throw 'Could not fetch the previous launcher' }
           $target = Join-Path $fixture.FullName 'alice-gameland-launcher'
-          $old = Start-Process -FilePath (Join-Path $fixture.FullName 'alice-gameland-setup-1.0.48.exe') -ArgumentList "/S /currentuser /D=$target" -Wait -PassThru
+          $old = Start-Process -FilePath (Join-Path $fixture.FullName 'alice-gameland-setup-1.0.48.exe') -ArgumentList "/S /currentuser /D=$target" -Wait -WindowStyle Hidden -PassThru
           if ($old.ExitCode -ne 0 -or !(Test-Path -LiteralPath (Join-Path $target 'AliceGameLand-Tauri.exe'))) {
             throw 'Previous launcher did not install'
           }
-          $setup = Get-ChildItem -LiteralPath dist/tauri-setup -Filter '*-setup.exe'
+          $setup = Get-ChildItem -LiteralPath src-tauri/target/release/bundle/nsis -Filter '*-setup.exe'
           $env:ALICE_TAURI_TEST_PROFILE = $fixture.FullName
-          $env:ALICE_TAURI_VERIFY_ELECTRON_TRANSITION = '1'
-          $updated = Start-Process -FilePath $setup.FullName -ArgumentList '--updated','--force-run' -PassThru
+          $env:ALICE_TAURI_VERIFY_LEGACY_TRANSITION = '1'
+          $updated = Start-Process -FilePath $setup.FullName -ArgumentList '--updated','--force-run' -WindowStyle Hidden -PassThru
           if (!$updated.WaitForExit(60000)) { throw 'Upgrade wizard timed out' }
           if ($updated.ExitCode -ne 0 -or !(Test-Path -LiteralPath (Join-Path $target 'AliceGameLand.exe')) -or
               (Test-Path -LiteralPath (Join-Path $target 'AliceGameLand-Tauri.exe'))) {
             throw 'Upgrade did not replace the previous executable'
           }
-          Remove-Item Env:ALICE_TAURI_TEST_PROFILE, Env:ALICE_TAURI_VERIFY_ELECTRON_TRANSITION
+          Remove-Item Env:ALICE_TAURI_TEST_PROFILE, Env:ALICE_TAURI_VERIFY_LEGACY_TRANSITION
           $worker = Join-Path $fixture.FullName 'remove-worker.exe'
           Copy-Item -LiteralPath (Join-Path $target 'Uninstall AliceGameLand.exe') -Destination $worker
-          $removed = Start-Process -FilePath $worker -ArgumentList "/S /currentuser _?=$target" -Wait -PassThru
+          $removed = Start-Process -FilePath $worker -ArgumentList "/S /currentuser _?=$target" -Wait -WindowStyle Hidden -PassThru
           if ($removed.ExitCode -ne 0) { throw 'Upgrade fixture cleanup failed' }
-      - name: Verify Electron upgrades to Tauri in the same folder
+      - name: Verify legacy launcher upgrades to Tauri in the same folder
         if: runner.os == 'Windows'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $fixture = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 'electron transition')
+          $fixture = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 'legacy transition')
           gh release download v1.0.43 -R AliceGameLand/AliceGameLand-Launcher --pattern 'alice-gameland-setup-1.0.43.exe' --dir $fixture.FullName
-          if ($LASTEXITCODE) { throw 'Could not fetch Electron reference' }
-          $electron = Join-Path $fixture.FullName 'alice-gameland-setup-1.0.43.exe'
+          if ($LASTEXITCODE) { throw 'Could not fetch legacy launcher reference' }
+          $legacy = Join-Path $fixture.FullName 'alice-gameland-setup-1.0.43.exe'
           $target = Join-Path $fixture.FullName 'alice-gameland-launcher'
-          $original = Start-Process -FilePath $electron -ArgumentList "/S /currentuser /D=$target" -Wait -PassThru
+          $original = Start-Process -FilePath $legacy -ArgumentList "/S /currentuser /D=$target" -Wait -WindowStyle Hidden -PassThru
           if ($original.ExitCode -ne 0 -or !(Test-Path -LiteralPath (Join-Path $target 'Uninstall 앨리스의 게임랜드.exe'))) {
-            throw 'Electron reference did not install'
+            throw 'legacy launcher reference did not install'
           }
           $data = New-Item -ItemType Directory -Force -Path (Join-Path $env:APPDATA '.alicegameland/instances')
           $gameFile = Join-Path $data.FullName 'keep.txt'
@@ -148,50 +143,18 @@ jobs:
           $config = New-Item -ItemType Directory -Force -Path (Join-Path $env:APPDATA '앨리스의 게임랜드')
           $settings = Join-Path $config.FullName 'config.json'
           Set-Content -LiteralPath $settings -Value '{}'
-          $setup = Get-ChildItem -LiteralPath dist/tauri-setup -Filter '*-setup.exe'
+          $setup = Get-ChildItem -LiteralPath src-tauri/target/release/bundle/nsis -Filter '*-setup.exe'
           $env:ALICE_TAURI_TEST_PROFILE = $fixture.FullName
-          $env:ALICE_TAURI_VERIFY_ELECTRON_TRANSITION = '1'
-          $installer = Start-Process -FilePath $setup.FullName -ArgumentList '--updated','--force-run' -PassThru
-          if (!$installer.WaitForExit(60000) -or $installer.ExitCode -ne 0) { throw 'Electron transition failed' }
+          $env:ALICE_TAURI_VERIFY_LEGACY_TRANSITION = '1'
+          $installer = Start-Process -FilePath $setup.FullName -ArgumentList '--updated','--force-run' -WindowStyle Hidden -PassThru
+          if (!$installer.WaitForExit(60000) -or $installer.ExitCode -ne 0) { throw 'legacy launcher transition failed' }
           if (!(Test-Path -LiteralPath (Join-Path $target 'AliceGameLand.exe')) -or
               (Test-Path -LiteralPath (Join-Path $target '앨리스의 게임랜드.exe')) -or
               (Test-Path -LiteralPath 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\3d6e8bdf-a47b-5327-b17b-ac5678029a9c') -or
               (Get-Content -LiteralPath $gameFile) -ne 'game-fixture' -or
               (Get-Content -LiteralPath $settings) -ne '{}') {
-            throw 'Migration did not preserve game and configuration or left Electron registered'
+            throw 'Migration did not preserve game and configuration or left legacy launcher registered'
           }
-      - name: Compare Windows launcher startup and memory
-        if: runner.os == 'Windows' && (inputs.benchmark || contains(github.event.head_commit.message, '[benchmark]'))
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          $reference = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP "alice-benchmark-$([guid]::NewGuid())")
-          gh release download v1.0.41 --repo AliceGameLand/AliceGameLand-Launcher --pattern 'alice-gameland-setup-1.0.41.exe' --dir $reference.FullName
-          if ($LASTEXITCODE -ne 0) { throw 'Could not download the published Electron reference' }
-          $setup = Join-Path $reference.FullName 'alice-gameland-setup-1.0.41.exe'
-          if ((Get-FileHash -LiteralPath $setup).Hash -ne '276B1011E9455C31D0E5CC360A25C8F10CDD1AAF41DF81A625E3D43D3C35FD3F') {
-            throw 'The published Electron reference digest changed'
-          }
-          $sevenZip = Join-Path $env:ProgramFiles '7-Zip/7z.exe'
-          $wrapper = Join-Path $reference.FullName 'wrapper'
-          & $sevenZip x -t7z $setup 'resources\payload\launcher.exe' "-o$wrapper" -y
-          if ($LASTEXITCODE -gt 1) { throw 'Could not extract the Electron setup payload' }
-          $payload = Join-Path $wrapper 'resources/payload/launcher.exe'
-          $application = Join-Path $reference.FullName 'application'
-          & $sevenZip x -t7z $payload "-o$application" -y
-          if ($LASTEXITCODE -gt 1) { throw 'Could not extract the Electron application' }
-          $electron = Join-Path $application '앨리스의 게임랜드.exe'
-          if (!(Test-Path -LiteralPath $electron -PathType Leaf)) { throw 'Missing Electron application' }
-          node scripts/benchmark-launcher.mjs $electron src-tauri/target/release/alice-gameland.exe --tauri-receipt |
-            Tee-Object -FilePath dist/benchmark-windows.json
-          if ($LASTEXITCODE -ne 0) { throw 'Launcher benchmark did not finish' }
-      - name: Upload the Windows comparison
-        if: runner.os == 'Windows' && (inputs.benchmark || contains(github.event.head_commit.message, '[benchmark]'))
-        uses: actions/upload-artifact@v6
-        with:
-          name: windows-launcher-benchmark
-          path: dist/benchmark-windows.json
-          if-no-files-found: error
       - if: runner.os == 'macOS'
         run: npm run tauri -- build --ci -- --locked
       - if: runner.os == 'macOS'
@@ -236,78 +199,7 @@ jobs:
         with:
           name: tauri-${{ matrix.platform }}
           path: |
-            dist/tauri-setup/*-setup.exe
+            src-tauri/target/release/bundle/nsis/*-setup.exe
             src-tauri/target/release/bundle/dmg/*.dmg
             dist/tauri-macos-update/*.app.tar.gz
-          if-no-files-found: error
-      - name: Compare Apple Silicon launcher startup and installer size
-        if: runner.os == 'macOS' && (inputs.benchmark || contains(github.event.head_commit.message, '[benchmark-mac]'))
-        shell: bash
-        run: |
-          git fetch --depth=1 origin refs/tags/v1.0.41
-          reference_commit=aa0ae5575d2345728bf54090968ba683abe7b7c4
-          test "$(git rev-parse FETCH_HEAD)" = "$reference_commit"
-          reference=$(mktemp -d "$RUNNER_TEMP/alice-electron.XXXXXX")
-          git worktree add --detach "$reference/source" "$reference_commit"
-          (
-            cd "$reference/source"
-            # Restore the original DMG build dependency coordinates without changing its archive hash.
-            node <<'NODE'
-          const fs = require('node:fs')
-          const reference = JSON.parse(fs.readFileSync('package-lock.json'))
-          const current = require(process.env.GITHUB_WORKSPACE + '/package-lock.json')
-          const builder = 'node_modules/dmg-builder'
-          const license = 'node_modules/dmg-license'
-          for (const dependency of [builder, license]) {
-              if (reference.packages[dependency].integrity !== current.packages[dependency].integrity) {
-                  throw new Error(`Electron reference dependency changed: ${dependency}`)
-              }
-          }
-          reference.packages[builder].optionalDependencies = current.packages[builder].optionalDependencies
-          reference.packages[license] = current.packages[license]
-          fs.writeFileSync('package-lock.json', JSON.stringify(reference, null, 2) + '\n')
-          NODE
-            npm ci
-            # The pinned builder uses NFD helper names but leaves CFBundleName in NFC by default.
-            bundle_name=$(node -e 'const fs = require("node:fs"); const yaml = require("js-yaml"); console.log(yaml.load(fs.readFileSync("electron-builder.yml", "utf8")).productName.normalize("NFD"))')
-            CSC_IDENTITY_AUTO_DISCOVERY=false npm run dist -- --mac dmg --arm64 --publish never "-c.mac.extendInfo.CFBundleName=$bundle_name"
-          )
-          electron_dmg=$(find "$reference/source/dist" -maxdepth 1 -type f -name '*.dmg' -print -quit)
-          tauri_dmg=$(find src-tauri/target/release/bundle/dmg -maxdepth 1 -type f -name '*.dmg' -print -quit)
-          mount="$reference/mount"
-          trap 'hdiutil detach "$mount" >/dev/null 2>&1 || true' EXIT
-          install_app() {
-            test -f "$1"
-            mkdir -p "$mount"
-            hdiutil attach -readonly -nobrowse -mountpoint "$mount" "$1"
-            local app
-            app=$(find "$mount" -mindepth 1 -maxdepth 1 -type d -name '*.app' -print -quit)
-            test -d "$app"
-            mkdir -p "$2"
-            installed_app="$2/$(basename "$app")"
-            ditto "$app" "$installed_app"
-            hdiutil detach "$mount"
-          }
-          install_app "$electron_dmg" "$reference/installed-electron"
-          electron_app="$installed_app"
-          install_app "$tauri_dmg" "$reference/installed-tauri"
-          tauri_app="$installed_app"
-          executable() {
-            /usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$1/Contents/Info.plist"
-          }
-          electron="$electron_app/Contents/MacOS/$(executable "$electron_app")"
-          tauri="$tauri_app/Contents/MacOS/$(executable "$tauri_app")"
-          bundle_name=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleName' "$electron_app/Contents/Info.plist")
-          test -x "$electron_app/Contents/Frameworks/$bundle_name Helper.app/Contents/MacOS/$bundle_name Helper"
-          test "$(lipo -archs "$electron")" = arm64
-          test "$(lipo -archs "$tauri")" = arm64
-          codesign --verify --deep --strict "$electron_app" || echo '::warning::Electron reference signature verification failed'
-          node scripts/benchmark-launcher.mjs "$electron" "$tauri" > "$reference/startup.json"
-          node -e 'const fs = require("node:fs"); const [startup, electron, tauri] = process.argv.slice(1); const result = JSON.parse(fs.readFileSync(startup)); result.installerBytes = { electron: fs.statSync(electron).size, tauri: fs.statSync(tauri).size }; console.log(JSON.stringify(result, null, 2))' "$reference/startup.json" "$electron_dmg" "$tauri_dmg" > dist/benchmark-macos.json
-      - name: Upload the Apple Silicon comparison
-        if: runner.os == 'macOS' && (inputs.benchmark || contains(github.event.head_commit.message, '[benchmark-mac]'))
-        uses: actions/upload-artifact@v6
-        with:
-          name: macos-launcher-benchmark
-          path: dist/benchmark-macos.json
           if-no-files-found: error
