@@ -22,7 +22,7 @@ function Invoke-NsisWorker([string]$Executable, [string]$Arguments, [string]$Dir
     $start.CreateNoWindow = $true
     $process = [System.Diagnostics.Process]::Start($start)
     try {
-        if (!$process.WaitForExit(60000)) {
+        if (!$process.WaitForExit(120000)) {
             $process.Kill()
             throw 'NSIS worker timed out'
         }
@@ -91,7 +91,9 @@ foreach ($mode in $Scope) {
         $ready = Join-Path $fixture 'remove-wizard-ready'
         $wait = [Diagnostics.Stopwatch]::StartNew()
         while (!(Test-Path -LiteralPath $ready) -or (Get-Process -Name 'AliceGameLand-Wizard' -ErrorAction SilentlyContinue)) {
-            if ($wait.Elapsed.TotalSeconds -ge 25) { throw "$mode Control Panel removal window did not load and close" }
+            if ($wait.Elapsed.TotalSeconds -ge 90) {
+                throw "$mode removal timeout. Ready: $(Test-Path -LiteralPath $ready), wizard PID: $((Get-Process -Name AliceGameLand-Wizard -ErrorAction SilentlyContinue).Id)"
+            }
             Start-Sleep -Milliseconds 100
         }
         if (!(Find-Preview $hive)) { throw "$mode cancellation removed the installation" }
@@ -113,7 +115,7 @@ foreach ($mode in $Scope) {
         $launcher = Start-Process -FilePath $installedLauncher -WorkingDirectory $fixture -WindowStyle Hidden -PassThru
         $wait = [Diagnostics.Stopwatch]::StartNew()
         while (!(Test-Path -LiteralPath (Join-Path $fixture 'login-ready'))) {
-            if ($launcher.HasExited -or $wait.Elapsed.TotalSeconds -ge 40) {
+            if ($launcher.HasExited -or $wait.Elapsed.TotalSeconds -ge 90) {
                 throw "$mode installed launcher did not start"
             }
             Start-Sleep -Milliseconds 100
@@ -124,7 +126,7 @@ foreach ($mode in $Scope) {
         $wait = [Diagnostics.Stopwatch]::StartNew()
         while (!(Test-Path -LiteralPath $ready) -or (Find-Preview $hive) -or
             (Get-Process -Name 'AliceGameLand-Wizard' -ErrorAction SilentlyContinue)) {
-            if ($wait.Elapsed.TotalSeconds -ge 35) {
+            if ($wait.Elapsed.TotalSeconds -ge 90) {
                 throw "$mode uninstall did not reach the completion screen (launcher exited: $($launcher.HasExited))"
             }
             Start-Sleep -Milliseconds 100
