@@ -1,0 +1,29 @@
+name: Windows 1.0.79 package verification
+on:
+  push:
+    branches: [codex/verify-windows-1079]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  verify-windows:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: bd05a0c79da2878481a05424c2b4163061ae6baf
+      - uses: actions/download-artifact@v6
+        with:
+          name: launcher-windows-x64
+          run-id: 51577382594
+          github-token: ${{ github.token }}
+      - name: Verify exact release artifact
+        run: |
+          $installer = Get-Item 'dist/tauri-setup/alice-gameland-1.0.79-setup.exe'
+          $hash = (Get-FileHash -LiteralPath $installer.FullName).Hash
+          if ($hash -ne 'AB20137466B2946F0E31B30DAE509CCFC3203A44957376F7DDCF763C013FB599') { throw 'Unexpected setup file' }
+          Write-Output "Installer SHA256 $hash"
+      - name: Test installation and removal for both scopes
+        run: ./scripts/test-tauri-setup.ps1 -Installer (Get-Item 'dist/tauri-setup/*-setup.exe').FullName -PayloadReceipt dist/payload.sha256
+      - name: Test automatic upgrade from 1.0.78 and restart
+        run: ./scripts/test-upgrade.ps1 -Installer (Get-Item 'dist/tauri-setup/*-setup.exe').FullName -PayloadReceipt dist/payload.sha256
