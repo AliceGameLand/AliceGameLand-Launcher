@@ -13,8 +13,6 @@ jobs:
         include:
           - runner: windows-2025
             platform: windows-x64
-          - runner: macos-15
-            platform: macos-arm64
     runs-on: ${{ matrix.runner }}
     env:
       ALICE_TAURI_UPDATE_PUBLIC_KEY: ${{ vars.ALICE_TAURI_UPDATE_PUBLIC_KEY }}
@@ -45,21 +43,12 @@ jobs:
       - name: Test installation and removal for both scopes
         if: runner.os == 'Windows'
         run: ./scripts/test-tauri-setup.ps1 -Installer (Get-Item 'dist/tauri-setup/*-setup.exe').FullName -PayloadReceipt dist/payload.sha256
-      - name: Test automatic upgrade from 1.0.80 and restart
+      - name: Test automatic upgrade from 1.0.81 and restart
         if: runner.os == 'Windows'
         run: ./scripts/test-upgrade.ps1 -Installer (Get-Item 'dist/tauri-setup/*-setup.exe').FullName -PayloadReceipt dist/payload.sha256
-      - if: runner.os == 'macOS'
-        run: |
-          npm run tauri -- build --ci --bundles app,dmg -- --locked
-          mkdir -p dist/tauri-macos-update
-          bundle=src-tauri/target/release/bundle/macos
-          app=$(find "$bundle" -maxdepth 1 -name '*.app' -print -quit)
-          tar -czf dist/tauri-macos-update/alice-gameland-arm64.app.tar.gz -C "$bundle" "$(basename "$app")"
       - uses: actions/upload-artifact@v6
         with:
           name: launcher-${{ matrix.platform }}
           path: |
             dist/tauri-setup/*-setup.exe
-            src-tauri/target/release/bundle/dmg/*.dmg
-            dist/tauri-macos-update/*.app.tar.gz
           if-no-files-found: error

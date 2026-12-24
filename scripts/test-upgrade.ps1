@@ -13,8 +13,8 @@ $root = Join-Path $fixture.FullName 'alice-gameland-launcher'
 $previous = Join-Path $fixture.FullName 'previous.exe'
 $installed = Join-Path $root 'AliceGameLand.exe'
 $receipt = Join-Path $fixture.FullName 'login-ready'
-curl.exe --fail --location --retry 3 --output $previous https://github.com/AliceGameLand/AliceGameLand-Launcher/releases/download/v1.0.80/alice-gameland-setup-1.0.80.exe
-if ($LASTEXITCODE -or (Get-FileHash $previous).Hash -ne '5F006058891440F2AC4E56D96F788C3D1FD9EE820D47CED2E8AA7A1A38E1CB6F') {
+curl.exe --fail --location --retry 3 --output $previous https://github.com/AliceGameLand/AliceGameLand-Launcher/releases/download/v1.0.81/alice-gameland-setup-1.0.81.exe
+if ($LASTEXITCODE -or (Get-FileHash $previous).Hash -ne 'AA088423158FCF4ABA3F317B1EF07094C411C79A81D14EA826DBA1261F194571') {
     throw 'The previous installer does not match the released file'
 }
 $old = Start-Process -FilePath $previous -ArgumentList "/S /currentuser /D=$root" -WindowStyle Hidden -PassThru
@@ -36,5 +36,8 @@ if ($actual -notin @($version, "$version.0")) { throw "Installed $actual, expect
 $expected = (Get-Content -LiteralPath $PayloadReceipt -Raw).Trim()
 $payload = (Get-FileHash -LiteralPath $installed).Hash
 if ($payload -ne $expected) { throw "Upgraded payload $payload differs from clean installation $expected" }
+if (!(Select-String -LiteralPath (Join-Path $fixture.FullName 'logs/launcher.log') -SimpleMatch 'Resumed after automatic update' -Quiet)) {
+    throw 'Expected direct restart without setup WebView'
+}
 Write-Output "Verified installed version $version and payload $payload"
-Write-Output '1.0.80 upgrade, data preservation and automatic restart passed'
+Write-Output '1.0.81 upgrade, data preservation and automatic restart passed'
