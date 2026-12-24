@@ -8,6 +8,7 @@ jobs:
   package:
     if: contains(github.event.head_commit.message, '[build-only]')
     strategy:
+      fail-fast: false
       matrix:
         include:
           - runner: windows-2025
@@ -25,21 +26,24 @@ jobs:
           cache: npm
       - uses: dtolnay/rust-toolchain@stable
       - run: npm ci
+      - run: npm test
       - if: runner.os == 'Windows'
         run: |
-          npm run tauri -- build --ci --no-bundle -- --locked
+          if (!$env:ALICE_TAURI_UPDATE_PUBLIC_KEY) { throw 'Missing release verification key' }
+          npm run lint
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          cargo test --release --locked --manifest-path src-tauri/Cargo.toml distribution::tests
+          npm run tauri -- build --ci --bundles nsis -- --locked
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          cargo test --release --locked --manifest-path src-tauri/Cargo.toml game::tests::retired_mod_removal_preserves_other_instances_and_personal_files
+          cargo test --release --locked --manifest-path src-tauri/Cargo.toml
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          cargo test --release --locked --manifest-path src-tauri/Cargo.toml server_list::tests
+          $setup = Get-Item 'src-tauri/target/release/bundle/nsis/*-setup.exe'
+          node scripts/test-tauri-update.mjs $setup.FullName
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          cargo test --release --locked --manifest-path src-tauri/Cargo.toml preferences::tests
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          cargo test --release --locked --manifest-path src-tauri/Cargo.toml client_defaults::tests
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          node scripts/build-tauri-setup.mjs
+          ./scripts/test-tauri-setup.ps1 -Installer $setup.FullName
+          ./scripts/test-upgrade.ps1 -Installer $setup.FullName
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          New-Item -ItemType Directory -Path dist/tauri-setup | Out-Null
+          Copy-Item -LiteralPath $setup.FullName -Destination "dist/tauri-setup/alice-gameland-$version-setup.exe"
       - if: runner.os == 'macOS'
         run: |
           npm run tauri -- build --ci --bundles app,dmg -- --locked
