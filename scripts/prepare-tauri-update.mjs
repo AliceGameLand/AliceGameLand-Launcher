@@ -56,13 +56,13 @@ try {
     const setup = packages[0].name
     const installer = await readFile(path.join(staged, setup))
     const sha512 = createHash('sha512').update(installer).digest('base64')
-    const electronFeed = {
+    const legacyFeed = {
         version,
         files: [{ url: setup, sha512, size: installer.length }],
         path: setup,
         sha512
     }
-    await writeFile(path.join(staged, 'latest.yml'), require('js-yaml').dump(electronFeed))
+    await writeFile(path.join(staged, 'latest.yml'), require('js-yaml').dump(legacyFeed))
     const notes = await readFile(path.join(root, 'docs', 'releases', version + '.md'), 'utf8').catch(error => {
         if (error.code !== 'ENOENT') throw error
         return ''

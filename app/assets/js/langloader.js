@@ -1,4 +1,4 @@
-const fs = require('fs-extra')
+const fs = require('node:fs')
 const path = require('path')
 const toml = require('toml')
 const merge = require('lodash.merge')
@@ -22,10 +22,6 @@ exports.query = function(id, placeHolders){
         })
     }
     return text
-}
-
-exports.queryJS = function(id, placeHolders){
-    return exports.query(`js.${id}`, placeHolders)
 }
 
 exports.queryEJS = function(id, placeHolders){

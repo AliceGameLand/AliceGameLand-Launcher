@@ -12,7 +12,6 @@ use super::{skin::Cape, Profile, Result, SavedAccount};
 
 const SERVICE: &str = "kr.dreamcraft.alicegameland.launcher";
 const LEGACY_USER: &str = "microsoft-tauri";
-const LEGACY_SIGNED_OUT: &str = "electron-account-signed-out";
 const CAPE_CACHE_LIMIT: u64 = 256 * 1024;
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -183,10 +182,21 @@ impl AccountStore {
         let mut index = AccountIndex::default();
         let previous = self.read_credential(None)?;
         let from_tauri = previous.is_some();
-        let signed_out = self
-            .profile
-            .join(LEGACY_SIGNED_OUT)
-            .try_exists()
+        // Respect sign-out markers from any previous client before importing an account.
+        let signed_out = fs::read_dir(&self.profile)
+            .map(|mut entries| {
+                entries.any(|entry| {
+                    entry.map_or(true, |item| {
+                        item.file_name()
+                            .to_string_lossy()
+                            .ends_with("-account-signed-out")
+                    })
+                })
+            })
+            .or_else(|error| match error.kind() {
+                io::ErrorKind::NotFound => Ok(false),
+                _ => Err(error),
+            })
             .map_err(|_| "계정 이전 상태를 확인하지 못했어요.")?;
         let account = if from_tauri || signed_out {
             previous

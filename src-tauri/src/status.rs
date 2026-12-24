@@ -84,7 +84,7 @@ async fn resolve_srv(host: &str) -> Option<(String, u16)> {
 }
 
 fn request_packet(host: &str, port: u16) -> Vec<u8> {
-    // Keep the handshake protocol and SRV target consistent with the Electron launcher.
+    // Keep the handshake protocol and SRV target consistent with previous releases.
     let mut handshake = vec![0, STATUS_PROTOCOL];
     write_varint(&mut handshake, host.len() as u32);
     handshake.extend(host.bytes());
