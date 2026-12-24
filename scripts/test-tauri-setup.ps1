@@ -2,7 +2,8 @@ param(
     [Parameter(Mandatory)]
     [string]$Installer,
     [ValidateSet('currentuser', 'allusers')]
-    [string[]]$Scope = @('currentuser', 'allusers')
+    [string[]]$Scope = @('currentuser', 'allusers'),
+    [string]$PayloadReceipt
 )
 
 $ErrorActionPreference = 'Stop'
@@ -63,6 +64,16 @@ foreach ($mode in $Scope) {
     $shortcut = Join-Path $desktop '앨리스의 게임랜드.lnk'
     $originalShortcut = (Get-FileHash -LiteralPath $shortcut).Hash
     $expectedPayload = (Get-FileHash -LiteralPath $installedLauncher).Hash
+    # The bundler sets the executable's package type for NSIS during packaging.
+    if ($PayloadReceipt) {
+        if (Test-Path -LiteralPath $PayloadReceipt) {
+            if ((Get-Content -LiteralPath $PayloadReceipt) -ne $expectedPayload) {
+                throw 'The two installation scopes contain different launcher binaries'
+            }
+        } else {
+            Set-Content -LiteralPath $PayloadReceipt -Value $expectedPayload
+        }
+    }
     Set-Content -LiteralPath $installedLauncher -Value 'previous launcher fixture'
     Invoke-NsisWorker $installerPath "/S --updated /$mode /D=$root" $fixture
     $updated = Find-Preview $hive

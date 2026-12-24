@@ -44,10 +44,10 @@ jobs:
           Copy-Item -LiteralPath $setup.FullName -Destination "dist/tauri-setup/alice-gameland-$version-setup.exe"
       - name: Test installation and removal for both scopes
         if: runner.os == 'Windows'
-        run: ./scripts/test-tauri-setup.ps1 -Installer (Get-Item 'dist/tauri-setup/*-setup.exe').FullName
+        run: ./scripts/test-tauri-setup.ps1 -Installer (Get-Item 'dist/tauri-setup/*-setup.exe').FullName -PayloadReceipt dist/payload.sha256
       - name: Test automatic upgrade from 1.0.78 and restart
         if: runner.os == 'Windows'
-        run: ./scripts/test-upgrade.ps1 -Installer (Get-Item 'dist/tauri-setup/*-setup.exe').FullName
+        run: ./scripts/test-upgrade.ps1 -Installer (Get-Item 'dist/tauri-setup/*-setup.exe').FullName -PayloadReceipt dist/payload.sha256
       - if: runner.os == 'macOS'
         run: |
           npm run tauri -- build --ci --bundles app,dmg -- --locked

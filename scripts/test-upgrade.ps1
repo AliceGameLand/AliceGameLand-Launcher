@@ -1,4 +1,7 @@
-param([Parameter(Mandatory)][string]$Installer)
+param(
+    [Parameter(Mandatory)][string]$Installer,
+    [Parameter(Mandatory)][string]$PayloadReceipt
+)
 $ErrorActionPreference = 'Stop'
 $key = 'Software\69bd89cc-35ff-5408-9b98-972ba4fb446c'
 if (!$env:RUNNER_TEMP -or (Test-Path "HKCU:\$key") -or (Test-Path "HKLM:\$key")) {
@@ -23,9 +26,16 @@ $env:ALICE_TAURI_VERIFY_LOGIN = '1'
 $setup = Start-Process -FilePath $Installer -ArgumentList '/P /UPDATE --alice-update-currentuser' -WindowStyle Hidden -PassThru
 if (!$setup.WaitForExit(65000) -or $setup.ExitCode -ne 0) { throw 'Automatic installation did not finish' }
 for ($i = 0; $i -lt 90 -and !(Test-Path $receipt); $i++) { Start-Sleep -Milliseconds 500 }
-if (!(Test-Path $receipt) -or (Get-Content (Join-Path $root 'keep.txt')) -ne 'user data' -or
-    (Get-ItemProperty "HKCU:\$key").InstallLocation -ne $root -or
-    (Get-FileHash $installed).Hash -ne (Get-FileHash 'src-tauri/target/release/alice-gameland.exe').Hash) {
-    throw 'Update did not preserve the installation and restart at login'
-}
+if (!(Test-Path $receipt)) { throw 'The restarted launcher did not show the login screen' }
+if ((Get-Content (Join-Path $root 'keep.txt')) -ne 'user data') { throw 'Missing user file' }
+$registered = (Get-ItemProperty "HKCU:\$key").InstallLocation
+if ($registered -ne $root) { throw "Incorrect registered path $registered, expected $root" }
+$version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+$actual = (Get-Item $installed).VersionInfo.ProductVersion
+if ($actual -notin @($version, "$version.0")) { throw "Installed $actual, expected $version" }
+$expected = (Get-Content -LiteralPath $PayloadReceipt -Raw).Trim()
+$payload = (Get-FileHash -LiteralPath $installed).Hash
+if ($payload -ne $expected) { throw "Upgraded payload $payload differs from clean installation $expected" }
+Write-Output "Verified installed version $version and payload $payload"
+Write-Output "Cargo output prior to NSIS packaging comparison $((Get-FileHash 'src-tauri/target/release/alice-gameland.exe').Hash)"
 Write-Output '1.0.78 upgrade, data preservation and automatic restart passed'
