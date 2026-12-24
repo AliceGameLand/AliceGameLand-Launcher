@@ -9,7 +9,7 @@ import { createSkinSettings } from './skin-settings.mjs'
 const byId = id => document.getElementById(id)
 const { core, window: windowApi } = window.__TAURI__
 const frame = windowApi.getCurrentWindow()
-const startupLoading = new Promise(resolve => window.setTimeout(resolve, 2200))
+const startupLoading = window.aliceUpdated ? Promise.resolve() : new Promise(resolve => window.setTimeout(resolve, 2200))
 uiClick.bindUiClickSound(document, window)
 const loginButton = byId('loginOptionMicrosoft')
 const homeList = byId('homeServerList')
@@ -1043,7 +1043,7 @@ retryVisibility.addEventListener('click', async () => {
     }
 })
 
-await runStartupUpdate(core, byId)
+if (!window.aliceUpdated) await runStartupUpdate(core, byId)
 try {
     const profile = await core.invoke('account_profile')
     if (profile) await showAuthenticated(profile)

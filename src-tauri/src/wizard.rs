@@ -255,7 +255,6 @@ struct Info {
     update_target: Option<UpdateTarget>,
     verify_removal_window: Option<String>,
     verify_legacy_transition: bool,
-    automatic_update: bool,
 }
 
 #[tauri::command]
@@ -284,13 +283,6 @@ fn wizard_info(app: tauri::AppHandle, state: State<'_, Wizard>) -> Result<Info, 
         version: app.package_info().version.to_string(),
         defaults,
         update_target: state.update_target.clone(),
-        automatic_update: matches!(
-            state.mode,
-            Mode::Install {
-                update_scope: Some(_),
-                ..
-            }
-        ),
         verify_removal_window: verified,
         verify_legacy_transition: env::var_os("ALICE_TAURI_VERIFY_LEGACY_TRANSITION").is_some()
             && state.update_target.as_ref().is_some_and(|target| {
@@ -636,7 +628,7 @@ fn install(
     options: Options,
     update: Option<UpdateTarget>,
     update_scope: Option<Scope>,
-    progress: Channel<Progress>,
+    progress: Option<Channel<Progress>>,
 ) -> Result<PathBuf, String> {
     if update != update_target(update_scope) || (update_scope.is_some() && update.is_none()) {
         return Err("기존 설치 위치가 바뀌었어요. 설치 파일을 다시 실행해 주세요.".into());
@@ -667,17 +659,19 @@ fn install(
             Err(_) => return Err(INVALID_PATH.into()),
         }
     }
-    let _ = progress.send(Progress {
-        phase: "checking",
-        percent: Some(100),
-        mode: None,
-    });
     let machine = matches!(mode, Scope::All);
-    let _ = progress.send(Progress {
-        phase: "installing",
-        percent: None,
-        mode: Some(if machine { "all" } else { "user" }),
-    });
+    if let Some(progress) = progress {
+        let _ = progress.send(Progress {
+            phase: "checking",
+            percent: Some(100),
+            mode: None,
+        });
+        let _ = progress.send(Progress {
+            phase: "installing",
+            percent: None,
+            mode: Some(if machine { "all" } else { "user" }),
+        });
+    }
     // NSIS reads everything after /D= as the path. It has to be last and unquoted.
     let updated_flag = if updating && target.join(LAUNCHER).is_file() {
         " --updated"
@@ -711,7 +705,7 @@ async fn wizard_install(
     let update = state.update_target.clone();
     let update_scope = *update_scope;
     let result = tauri::async_runtime::spawn_blocking(move || {
-        install(&backend, options, update, update_scope, progress)
+        install(&backend, options, update, update_scope, Some(progress))
     })
     .await
     .map_err(|_| "설치 작업이 중단됐어요.")?
@@ -857,6 +851,32 @@ pub fn run(context: tauri::Context<tauri::Wry>, mode: Mode) {
         }
         Mode::Remove { .. } => None,
     };
+    // Only the updater supplies a scope. Resolve the destination from the registry,
+    // then run the same silent worker without constructing a second WebView.
+    if let (
+        Mode::Install {
+            backend,
+            update_scope: Some(scope),
+        },
+        Some(target),
+    ) = (&mode, &update_target)
+    {
+        let options = Options {
+            destination: target.destination.to_string_lossy().into_owned(),
+            mode: *scope,
+        };
+        if let Ok(root) = install(backend, options, Some(target.clone()), Some(*scope), None) {
+            if Command::new(root.join(LAUNCHER))
+                .arg("--alice-updated")
+                .current_dir(root)
+                .spawn()
+                .is_ok()
+            {
+                return;
+            }
+        }
+        // A locked file or cancelled elevation still needs a visible retry path.
+    }
     let result = tauri::Builder::default()
         .manage(Wizard {
             mode,

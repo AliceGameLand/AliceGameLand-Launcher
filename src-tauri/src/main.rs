@@ -710,6 +710,11 @@ fn main() {
             app.manage(launcher);
             let mut window =
                 tauri::WebviewWindowBuilder::from_config(app, &app.config().app.windows[0])?;
+            #[cfg(windows)]
+            if std::env::args_os().nth(1).is_some_and(|arg| arg == "--alice-updated") {
+                window = window.initialization_script("window.aliceUpdated = true;");
+                app.state::<Launcher>().log("Resumed after automatic update");
+            }
             if verify_login {
                 window = window.initialization_script(include_str!("test_login_ready.js"));
                 #[cfg(target_os = "macos")]
