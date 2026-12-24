@@ -145,7 +145,16 @@ foreach ($mode in $Scope) {
         (Split-Path -Leaf $resolvedFixture) -notmatch '^Alice Tauri setup test [0-9a-f]{32}$') {
         throw 'Unexpected test fixture path'
     }
-    Remove-Item -LiteralPath $resolvedFixture -Recurse -Force
+    # WebView2 can briefly retain profile files after the launcher window closes.
+    $cleanup = [Diagnostics.Stopwatch]::StartNew()
+    while (Test-Path -LiteralPath $resolvedFixture) {
+        try {
+            Remove-Item -LiteralPath $resolvedFixture -Recurse -Force
+        } catch [System.IO.IOException] {
+            if ($cleanup.Elapsed.TotalSeconds -ge 30) { throw }
+            Start-Sleep -Milliseconds 500
+        }
+    }
     Write-Output "$mode installation and removal passed ($hive)"
 }
 
