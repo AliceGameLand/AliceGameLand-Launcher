@@ -6,6 +6,11 @@ use std::{
 #[derive(serde::Serialize)]
 #[serde(tag = "phase", rename_all = "camelCase")]
 pub enum LaunchProgress {
+    Ready,
+    Exited {
+        code: Option<i32>,
+        advice: Option<&'static str>,
+    },
     Status {
         message: &'static str,
     },

@@ -55,3 +55,37 @@ test('Launch progress clears the last percentage when the next stage has no know
     assert.equal(launchAmount.hidden, true)
     assert.equal(launchProgress['aria-describedby'], undefined)
 })
+
+test('Each game releases controls independently and still reports later crashes', async () => {
+    const source = fs.readFileSync(path.join(__dirname, '../tauri-ui/launcher.mjs'), 'utf8')
+    const stages = []
+    const errors = []
+    const overlay = { style: {} }
+    const context = {
+        overlay, document: {}, window: { setTimeout, clearTimeout },
+        renderLaunchProgress: event => stages.push(event.message),
+        showError(title, message) { errors.push({ title, message }) }
+    }
+    const monitor = vm.runInNewContext(source.slice(source.indexOf('const crashes ='),
+        source.indexOf('function setActiveServer(')) + '\nmonitorLaunch', context)
+    const first = {}
+    const second = {}
+    const started = monitor(first, { name: 'A' })()
+    first.onmessage({ phase: 'status', message: 'loading' })
+    first.onmessage({ phase: 'ready' })
+    await started
+    const next = monitor(second, { name: 'B' })()
+    first.onmessage({ phase: 'status', message: 'late' })
+    first.onmessage({ phase: 'exited', code: 1, advice: 'memory' })
+    second.onmessage({ phase: 'exited', code: 0, advice: null })
+    await next
+    assert.deepEqual(stages, ['loading'])
+    assert.equal(errors.length, 1)
+    assert.match(errors[0].title, /^A /)
+    assert.match(errors[0].message, /memory.*1/)
+    const early = {}
+    const wait = monitor(early, { name: 'C' })
+    early.onmessage({ phase: 'exited', code: 2, advice: 'mods' })
+    await wait()
+    assert.match(errors[1].title, /^C /)
+})
