@@ -20,7 +20,7 @@ export async function runStartupUpdate(core, byId) {
         if (!release) break
         const updating = 'v' + release.version + ' 업데이트 중'
         title.textContent = updating + '…'
-        subtitle.textContent = '설치를 위해 런처가 잠시 닫혀요. 설치가 끝나면 자동으로 다시 열려요.'
+        subtitle.textContent = '업데이트가 완료되면 런처가 자동으로 다시 시작돼요.'
         const progress = new core.Channel()
         progress.onmessage = ({ received, total }) => {
             if (!total) return

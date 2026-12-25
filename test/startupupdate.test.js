@@ -36,7 +36,7 @@ test('startup installs only the advertised version and shows real progress', asy
     const { calls, bar, elements, stages } = await simulate(['1.1.0'])
     assert.deepEqual(calls, [['check_launcher_update', undefined], ['install_launcher_update', '1.1.0']])
     const notice = elements.loadingSubtitle.textContent
-    assert.match(notice, /잠시 닫혀요.*자동으로 다시 열려요/)
+    assert.equal(notice, '업데이트가 완료되면 런처가 자동으로 다시 시작돼요.')
     assert.deepEqual(stages, [['v1.1.0 업데이트 중  50%', notice, '50%'], ['업데이트 파일 확인 중…', notice]])
     assert.equal(elements.loadingTitle.textContent, '잠시 후 업데이트를 적용해요')
     assert.equal(bar.style['--received'], '100%')
