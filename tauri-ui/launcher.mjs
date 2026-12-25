@@ -126,6 +126,7 @@ function openDialog(panel, restoreFocus, cancel, onDismiss) {
         document.removeEventListener('keydown', onKey, true)
         onDismiss?.()
         restoreFocus?.focus()
+        queueMicrotask(showNextCrash)
     }
     function onKey(event) {
         if (event.key === 'Escape') {
@@ -158,6 +159,41 @@ function showError(title, message, restoreFocus) {
     acknowledge.textContent = '확인'
     byId('overlayDismiss').style.display = 'none'
     openDialog(byId('overlayContent'), restoreFocus, acknowledge)
+}
+
+const crashes = []
+function showNextCrash() {
+    if (!crashes.length || overlay.style.display === 'grid') return
+    const { server, code, advice } = crashes.shift()
+    const suffix = code == null ? '' : ' (종료 코드 ' + code + ')'
+    showError(server.name + ' 게임이 예기치 않게 종료됐어요', advice + suffix, document.activeElement)
+}
+
+// Each channel belongs to one game, including crashes after the launch controls reset.
+function monitorLaunch(progress, server) {
+    let finish
+    const ready = new Promise(resolve => { finish = resolve })
+    let waiting = true
+    progress.onmessage = event => {
+        if (event.phase === 'exited' && event.advice) {
+            crashes.push({ server, ...event })
+            showNextCrash()
+        }
+        if (!waiting) return
+        if (event.phase === 'ready' || event.phase === 'exited') {
+            waiting = false
+            finish()
+        } else {
+            renderLaunchProgress(event)
+        }
+    }
+    return async () => {
+        // Custom Java configurations can suppress console output.
+        const timer = window.setTimeout(finish, 120000)
+        await ready
+        waiting = false
+        window.clearTimeout(timer)
+    }
 }
 
 function setActiveServer(server) {
@@ -1004,7 +1040,7 @@ function initializeHome(snapshot) {
         const server = activeServer
         if (!server || needsServerSelection) return
         const progress = new core.Channel()
-        progress.onmessage = renderLaunchProgress
+        const waitForGame = monitorLaunch(progress, server)
         for (const button of homeList.children) button.disabled = true
         playButton.disabled = true
         byId('launch_content').hidden = true
@@ -1012,7 +1048,7 @@ function initializeHome(snapshot) {
         launchDetails.hidden = false
         try {
             await core.invoke('play_server', { serverId: server.id, progress })
-            await new Promise(resolve => window.setTimeout(resolve, 7000))
+            await waitForGame()
         } catch (error) {
             showError('게임을 시작하지 못했어요', error, playButton)
         } finally {

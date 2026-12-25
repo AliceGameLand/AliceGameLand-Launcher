@@ -22,6 +22,8 @@ use crate::{
     validation_cache::ValidationCache,
 };
 
+mod monitor;
+
 static PREPARATION: Mutex<()> = Mutex::new(());
 type AttachedChild = Arc<Mutex<Child>>;
 // Track the child handle so games sharing a directory can exit independently.
@@ -531,9 +533,7 @@ fn prepare_launch(
     command
         .args(args)
         .current_dir(instance)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null());
+        .stdin(Stdio::null());
     Ok(PreparedLaunch {
         command,
         natives,
@@ -560,7 +560,7 @@ pub fn play(
     let _ = progress.send(LaunchProgress::Status {
         message: "게임 시작 중",
     });
-    start_game(prepared, detached, on_event)
+    start_game(prepared, detached, Some(progress), on_event)
 }
 
 fn start_game(
@@ -570,15 +570,19 @@ fn start_game(
         presence,
     }: PreparedLaunch,
     detached: bool,
+    progress: Option<Channel<LaunchProgress>>,
     on_event: impl Fn(ProcessEvent) + Send + 'static,
 ) -> Result<u32> {
+    command.stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut child = command.spawn()?;
+    let monitor = monitor::observe(&mut child, progress);
     let pid = child.id();
     let activity = presence.map(|(name, icon)| crate::discord::start(pid, name, icon));
     on_event(ProcessEvent::Started);
     let finish = move |status| {
         drop(activity);
         drop(natives);
+        monitor(status);
         on_event(ProcessEvent::Exited(status));
     };
     if detached {
@@ -675,6 +679,7 @@ mod tests {
                         presence: None,
                     },
                     detached,
+                    None,
                     move |event| {
                         if let ProcessEvent::Exited(status) = event {
                             let _ = exited.send(status);
