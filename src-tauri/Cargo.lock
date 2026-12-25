@@ -19,7 +19,7 @@ dependencies = [
 
 [[package]]
 name = "alice-gameland"
-version = "1.0.85"
+version = "1.0.86"
 dependencies = [
  "base64 0.22.1",
  "fastnbt",
