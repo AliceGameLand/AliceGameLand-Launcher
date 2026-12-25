@@ -4,9 +4,10 @@ const assert = require('node:assert/strict')
 async function simulate(versions, actions = []) {
     const { runStartupUpdate } = await import('../tauri-ui/startup-update.mjs')
     const calls = []
+    const stages = []
     const bar = { style: { setProperty(name, value){ this[name] = value } }, classList: { add(){}, remove(){} } }
     const elements = {
-        loadingSubtitle: { textContent: 'starting' }, loadingBar: bar, updateRecovery: { hidden: true },
+        loadingTitle: { textContent: 'Alice' }, loadingSubtitle: { textContent: 'starting' }, loadingBar: bar, updateRecovery: { hidden: true },
         updateRetry: { focus(){ elements[actions.shift()].onclick() } }, updateSkip: {}
     }
     const core = {
@@ -19,17 +20,26 @@ async function simulate(versions, actions = []) {
                 return version && { version }
             }
             options.progress.onmessage({ received: 5, total: 10 })
+            stages.push([elements.loadingTitle.textContent, elements.loadingSubtitle.textContent, bar.style['--received']])
             if(actions.length) throw 'download failed'
+            options.progress.onmessage({ received: 10, total: 10 })
+            stages.push([elements.loadingTitle.textContent, elements.loadingSubtitle.textContent])
+            options.restartNotice.onmessage(null)
+            options.progress.onmessage({ received: 10, total: 10 })
         }
     }
     await runStartupUpdate(core, id => elements[id])
-    return { calls, elements, bar }
+    return { calls, elements, bar, stages }
 }
 
 test('startup installs only the advertised version and shows real progress', async () => {
-    const { calls, bar } = await simulate(['1.1.0'])
+    const { calls, bar, elements, stages } = await simulate(['1.1.0'])
     assert.deepEqual(calls, [['check_launcher_update', undefined], ['install_launcher_update', '1.1.0']])
-    assert.equal(bar.style['--received'], '50%')
+    const notice = elements.loadingSubtitle.textContent
+    assert.match(notice, /잠시 닫혀요.*자동으로 다시 열려요/)
+    assert.deepEqual(stages, [['v1.1.0 업데이트 중  50%', notice, '50%'], ['업데이트 파일 확인 중…', notice]])
+    assert.equal(elements.loadingTitle.textContent, '잠시 후 업데이트를 적용해요')
+    assert.equal(bar.style['--received'], '100%')
 })
 
 test('offline or current versions proceed to login', async () => {
@@ -44,5 +54,6 @@ test('a retry rechecks the release and skip restores the launcher', async () => 
     const { calls, elements } = await simulate(['1.1.0','1.1.1'], ['updateRetry','updateSkip'])
     assert.deepEqual(calls.map(call => call[1]), [undefined, '1.1.0', undefined, '1.1.1'])
     assert.equal(elements.updateRecovery.hidden, true)
+    assert.equal(elements.loadingTitle.textContent, 'Alice')
     assert.equal(elements.loadingSubtitle.textContent, 'starting')
 })
