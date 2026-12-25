@@ -217,6 +217,8 @@ pub async fn install_launcher_update(
     updates: State<'_, Updates>,
     version: String,
     progress: Channel<Progress>,
+    webview: tauri::Webview,
+    restart_notice: Option<tauri::ipc::JavaScriptChannelId>,
 ) -> Result<(), String> {
     if !available() {
         return Err(UNAVAILABLE.into());
@@ -252,6 +254,15 @@ pub async fn install_launcher_update(
         update
             .verify(&bytes)
             .map_err(|_| "업데이트 파일의 서명을 확인하지 못했어요.")?;
+        // Windows closes this WebView when the installer takes over. Only pause
+        // after verification, and only for the automatic startup flow.
+        if let Some(notice) = restart_notice {
+            notice
+                .channel_on(webview)
+                .send(())
+                .map_err(|_| "업데이트 안내를 표시하지 못했어요.")?;
+            std::thread::sleep(Duration::from_secs(4));
+        }
         update
             .install(bytes)
             .map_err(|_| "업데이트를 적용하지 못했어요. 설치 위치와 권한을 확인해 주세요.")
