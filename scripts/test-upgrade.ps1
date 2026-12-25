@@ -13,8 +13,8 @@ $root = Join-Path $fixture.FullName 'alice-gameland-launcher'
 $previous = Join-Path $fixture.FullName 'previous.exe'
 $installed = Join-Path $root 'AliceGameLand.exe'
 $receipt = Join-Path $fixture.FullName 'login-ready'
-curl.exe --fail --location --retry 3 --output $previous https://github.com/AliceGameLand/AliceGameLand-Launcher/releases/download/v1.0.84/alice-gameland-setup-1.0.84.exe
-if ($LASTEXITCODE -or (Get-FileHash $previous).Hash -ne 'C42ADCFB4AF23A98DBFAA24912CB4DD8AB181A1303B6D770523925F2B42AA75C') {
+curl.exe --fail --location --retry 3 --output $previous https://github.com/AliceGameLand/AliceGameLand-Launcher/releases/download/v1.0.85/alice-gameland-setup-1.0.85.exe
+if ($LASTEXITCODE -or (Get-FileHash $previous).Hash -ne '1C8FFB7F64B3CB2F500BCD026DFC8B8ECE722CBEE97047B49AD85F62819FBB74') {
     throw 'The previous installer does not match the released file'
 }
 $old = Start-Process -FilePath $previous -ArgumentList "/S /currentuser /D=$root" -WindowStyle Hidden -PassThru
@@ -40,4 +40,4 @@ if (!(Select-String -LiteralPath (Join-Path $fixture.FullName 'logs/launcher.log
     throw 'Expected direct restart without setup WebView'
 }
 Write-Output "Verified installed version $version and payload $payload"
-Write-Output '1.0.84 upgrade, data preservation and automatic restart passed'
+Write-Output '1.0.85 upgrade, data preservation and automatic restart passed'
