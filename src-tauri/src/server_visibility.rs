@@ -32,6 +32,7 @@ impl Group {
                 "AliceGameLand-26.2"
                     | "AliceCrimeScene-26.2"
                     | "AliceCrimeScene2-26.2"
+                    | "AliceMimesis-26.2"
                     | "AliceTailTag-26.2"
             ),
         }
@@ -164,7 +165,7 @@ mod tests {
                 .map(|server| server.id.as_str())
                 .collect::<Vec<_>>()
         };
-        assert_eq!(visible(ADMIN).len(), 8);
+        assert_eq!(visible(ADMIN).len(), 9);
         assert!(policy.allows(ADMIN, "future-server"));
         for id in [ADMIN, BURCOMPANY, HEYAN, "44444444444444448444444444444444"] {
             assert!(Policy::allows_public_or_group(Some(&policy), id, "AliceSnowVillage-26.2"));
@@ -185,6 +186,7 @@ mod tests {
             "AliceGameLand-26.2",
             "AliceCrimeScene-26.2",
             "AliceCrimeScene2-26.2",
+            "AliceMimesis-26.2",
             "AliceSnowVillage-26.2",
         ];
         assert_eq!(visible(HEYAN), heyan_servers);

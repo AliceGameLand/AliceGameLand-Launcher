@@ -6,6 +6,7 @@ const icons = Object.freeze({
     'AliceGameLand-26.2': 'alice.png',
     'AliceCrimeScene-26.2': 'crime-scene.png',
     'AliceCrimeScene2-26.2': 'crime-scene-2.png',
+    'AliceMimesis-26.2': 'mimesis.png',
     'AliceSnowVillage-26.2': 'snow-village.png'
 })
 

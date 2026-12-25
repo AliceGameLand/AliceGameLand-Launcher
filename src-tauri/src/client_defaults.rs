@@ -101,7 +101,7 @@ fn write_plasmo_defaults(path: &Path, server_id: &str) -> Result<()> {
         tempfile::NamedTempFile::new_in(path.parent().ok_or("Missing config directory")?)?;
     stage.write_all(include_bytes!("defaults/plasmo-client.toml"))?;
     // The other distributed voice servers already advertise 32 as their default.
-    if server_id == CRIME_SCENE {
+    if matches!(server_id, CRIME_SCENE | "AliceMimesis-26.2") {
         writeln!(
             stage,
             "\n[servers.{CRIME_SCENE_VOICE_ID}.distances]\n{PROXIMITY_ID} = 32"

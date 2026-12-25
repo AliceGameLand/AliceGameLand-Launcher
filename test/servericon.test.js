@@ -13,6 +13,7 @@ test('all supported server icons are bundled even with missing or broken remote 
         'AliceGameLand-26.2',
         'AliceCrimeScene-26.2',
         'AliceCrimeScene2-26.2',
+        'AliceMimesis-26.2',
         'AliceSnowVillage-26.2'
     ]
     const icons = ids.map(id => getServerIcon({ id, icon: 'https://invalid.example/missing.png' }))
