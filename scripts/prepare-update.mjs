@@ -1,5 +1,4 @@
 import { execFileSync } from 'node:child_process'
-import { createHash } from 'node:crypto'
 import { copyFile, mkdir, mkdtemp, open, readFile, rm, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import path from 'node:path'
@@ -35,7 +34,7 @@ for (const entry of packages) {
     }
 }
 
-const output = path.join(root, 'dist', 'tauri-update')
+const output = path.join(root, 'dist', 'updates')
 await mkdir(output, { recursive: true })
 const staged = await mkdtemp(path.join(output, version + '-'))
 try {
@@ -52,22 +51,13 @@ try {
             signature: (await readFile(destination + '.sig', 'utf8')).trim()
         }
     }
-    // The previous Windows launcher reads this feed from the latest GitHub release.
-    const setup = packages[0].name
-    const installer = await readFile(path.join(staged, setup))
-    const sha512 = createHash('sha512').update(installer).digest('base64')
-    const legacyFeed = {
-        version,
-        files: [{ url: setup, sha512, size: installer.length }],
-        path: setup,
-        sha512
-    }
-    await writeFile(path.join(staged, 'latest.yml'), require('js-yaml').dump(legacyFeed))
     const notes = await readFile(path.join(root, 'docs', 'releases', version + '.md'), 'utf8').catch(error => {
         if (error.code !== 'ENOENT') throw error
         return ''
     })
-    await writeFile(path.join(staged, 'tauri-update.json'), JSON.stringify({ version, notes: notes.trim(), platforms }, null, 2) + '\n')
+    await writeFile(path.join(staged, 'update.json'), JSON.stringify({ version, notes: notes.trim(), platforms }, null, 2) + '\n')
+    // Launchers through 1.0.90 still request the original release URL.
+    await copyFile(path.join(staged, 'update.json'), path.join(staged, 'tauri-update.json'))
     console.log(staged)
 } catch (error) {
     if (path.dirname(staged) === output && path.basename(staged).startsWith(version + '-')) {

@@ -66,7 +66,7 @@ foreach ($mode in $Scope) {
     $updateKey = (Get-Content -LiteralPath "$PSScriptRoot/../src-tauri/updater.pub" -Raw).Trim()
     $binary = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($installedLauncher))
     if (!$updateKey -or !$binary.Contains($updateKey) -or
-        !$binary.Contains('https://github.com/AliceGameLand/AliceGameLand-Launcher/releases/latest/download/tauri-update.json')) {
+        !$binary.Contains('https://github.com/AliceGameLand/AliceGameLand-Launcher/releases/latest/download/update.json')) {
         throw 'Installed launcher is missing the update key or stable feed'
     }
     $expectedPayload = (Get-FileHash -LiteralPath $installedLauncher).Hash

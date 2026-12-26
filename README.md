@@ -58,7 +58,7 @@ cargo test --locked --manifest-path src-tauri/Cargo.toml
 - `app/`의 EJS와 공용 리소스를 `scripts/build-tauri-ui.mjs`에서 정적 화면으로 만듭니다.
 - `tauri-ui/`에는 런처와 설치 화면의 동작을, `src-tauri/src/`에는 게임 실행과 계정, 업데이트 처리를 구현합니다.
 - `build/launcher.nsi`는 Tauri의 Windows 설치 템플릿입니다. 설치와 제거 화면은 `installer/`를 사용합니다.
-- Windows 정식 빌드는 `src-tauri/updater.pub`의 공개키를 포함합니다. macOS 정식 빌드에는 `ALICE_TAURI_UPDATE_PUBLIC_KEY`가 필요합니다. 배포 시 `scripts/prepare-tauri-update.mjs`로 업데이트 파일에 서명합니다.
+- Windows 정식 빌드는 `src-tauri/updater.pub`의 공개키를 포함합니다. macOS 정식 빌드에는 `ALICE_TAURI_UPDATE_PUBLIC_KEY`가 필요합니다. 배포 시 `scripts/prepare-update.mjs`로 업데이트 파일에 서명합니다.
 
 런처 자체의 설치파일과 업데이트는 이 저장소의 GitHub Releases에서 제공합니다. 서버 목록·모드·리소스팩 등 게임 배포 정보는 [AliceGameLand-Distribution](https://github.com/AliceGameLand/AliceGameLand-Distribution)에서 별도로 관리합니다.
 
