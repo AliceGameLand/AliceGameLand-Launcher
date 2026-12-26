@@ -10,8 +10,6 @@ const output = path.join(root, 'dist', 'tauri-ui')
 const language = require('../app/assets/js/langloader.js')
 const { version } = require('../package.json')
 
-language.setupLanguage()
-
 const releaseDocument = await readFile(path.join(root, 'docs', 'releases', version + '.md'), 'utf8').catch(error => {
     if (error.code !== 'ENOENT') throw error
     return ''
@@ -33,7 +31,7 @@ const html = await ejs.renderFile(path.join(app, 'app.ejs'), {
 await mkdir(output, { recursive: true })
 const assets = [
     'css', 'fonts/Avenir-Medium.ttf', 'fonts/PretendardVariable.woff2', 'fonts/Pretendard-LICENSE.txt',
-    'images/SealCircle.png', 'images/LoadingSeal.png', 'images/icons/profile.svg',
+    'images/SealCircle.png', 'images/icons/profile.svg',
     'images/backgrounds/0.jpg', 'images/backgrounds/servers/snow-village.png', 'images/server-icons'
 ]
 for (const folder of ['fonts', 'images']) {

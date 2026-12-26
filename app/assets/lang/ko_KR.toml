@@ -30,7 +30,6 @@ artDescription = "성 앞 정원에 있는 앨리스와 토끼"
 welcomeTitle = "앨리스의 게임랜드에 오신 걸 환영해요"
 signInDescription = "Microsoft 계정으로 로그인하고 시작하세요."
 playDescription = "앨리스와 함께 즐거움을 만들어가요."
-loginOptionsTitle = "로그인 옵션"
 loginWithMicrosoft = "Microsoft 계정으로 로그인"
 cancelButton = "취소"
 
@@ -163,18 +162,13 @@ versionText = "버전 "
 sourceGithub = "GitHub"
 support = "문의하기"
 devToolsConsole = "개발자 도구"
-releaseNotes = "릴리스 노트"
 changelog = "변경 로그"
 noReleaseNotes = "릴리스 노트 없음"
 viewReleaseNotes = "GitHub에서 릴리스 노트 보기"
 launcherUpdatesHeaderText = "런처 업데이트"
 launcherUpdatesHeaderDesc = "런처 업데이트를 확인하고 설치합니다."
 checkForUpdates = "업데이트 확인"
-whatsNew = "새로운 기능"
 updateReleaseNotes = "업데이트 릴리스 노트"
 
 [ejs.waiting]
 waitingText = "Microsoft의 응답을 기다리는 중…"
-
-[ejs.welcome]
-continueButton = "계속"

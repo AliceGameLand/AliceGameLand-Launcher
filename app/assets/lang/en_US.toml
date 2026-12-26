@@ -30,7 +30,6 @@ artDescription = "Alice and a rabbit in the garden in front of the castle"
 welcomeTitle = "Welcome to Alice's GameLand"
 signInDescription = "Sign in with your Microsoft account to start."
 playDescription = "Create joyful moments together with Alice."
-loginOptionsTitle = "Login Options"
 loginWithMicrosoft = "Login with Microsoft"
 cancelButton = "Cancel"
 
@@ -163,18 +162,13 @@ versionText = "Version "
 sourceGithub = "Source (GitHub)"
 support = "Support"
 devToolsConsole = "DevTools Console"
-releaseNotes = "Release Notes"
 changelog = "Changelog"
 noReleaseNotes = "No Release Notes"
 viewReleaseNotes = "View Release Notes on GitHub"
 launcherUpdatesHeaderText = "Launcher Updates"
 launcherUpdatesHeaderDesc = "Download, install, and review updates for the launcher."
 checkForUpdates = "Check for Updates"
-whatsNew = "What's New"
 updateReleaseNotes = "Update Release Notes"
 
 [ejs.waiting]
 waitingText = "Waiting for Microsoft.."
-
-[ejs.welcome]
-continueButton = "CONTINUE"

@@ -1,38 +1,24 @@
 const fs = require('node:fs')
-const path = require('path')
+const path = require('node:path')
 const toml = require('toml')
-const merge = require('lodash.merge')
 
-let lang
-
-exports.loadLanguage = function(id){
-    lang = merge(lang || {}, toml.parse(fs.readFileSync(path.join(__dirname, '..', 'lang', `${id}.toml`))) || {})
+// Later files override individual labels while retaining English fallbacks.
+const labels = new Map()
+for (const id of ['en_US', 'ko_KR', '_custom']) {
+    const file = path.join(__dirname, '..', 'lang', `${id}.toml`)
+    const { ejs } = toml.parse(fs.readFileSync(file, 'utf8'))
+    for (const [section, entries] of Object.entries(ejs)) {
+        for (const [key, value] of Object.entries(entries)) {
+            labels.set(`${section}.${key}`, value)
+        }
+    }
 }
 
-exports.query = function(id, placeHolders){
-    let query = id.split('.')
-    let res = lang
-    for(let q of query){
-        res = res[q]
-    }
-    let text = res === lang ? '' : res
-    if (placeHolders) {
-        Object.entries(placeHolders).forEach(([key, value]) => {
-            text = text.replace(`{${key}}`, value)
-        })
+exports.queryEJS = function(id, placeholders = {}){
+    let text = labels.get(id)
+    if (text === undefined) throw new Error(`Missing translation: ${id}`)
+    for (const [key, value] of Object.entries(placeholders)) {
+        text = text.replace(`{${key}}`, value)
     }
     return text
-}
-
-exports.queryEJS = function(id, placeHolders){
-    return exports.query(`ejs.${id}`, placeHolders)
-}
-
-exports.setupLanguage = function(){
-    // Load Language Files
-    exports.loadLanguage('en_US')
-    exports.loadLanguage('ko_KR')
-
-    // Load Custom Language File for Launcher Customizer
-    exports.loadLanguage('_custom')
 }

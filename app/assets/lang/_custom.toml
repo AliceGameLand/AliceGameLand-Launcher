@@ -6,8 +6,3 @@ title = "앨리스의 게임랜드"
 [ejs.settings]
 sourceGithubLink = "https://github.com/AliceGameLand/AliceGameLand-Launcher"
 supportLink = "https://www.sooplive.com/station/wnghks0420"
-
-[ejs.welcome]
-welcomeHeader = "앨리스의 게임랜드에 오신 것을 환영합니다"
-welcomeDescription = "선택한 서버에 맞춰 Minecraft와 필요한 모드를 준비합니다. Microsoft 계정으로 로그인해 시작하세요."
-welcomeDescCTA = "몇 번의 클릭이면 모험을 시작할 수 있어요."
