@@ -63,6 +63,12 @@ foreach ($mode in $Scope) {
     $desktop = if ($mode -eq 'allusers') { [Environment]::GetFolderPath('CommonDesktopDirectory') } else { [Environment]::GetFolderPath('DesktopDirectory') }
     $shortcut = Join-Path $desktop '앨리스의 게임랜드.lnk'
     $originalShortcut = (Get-FileHash -LiteralPath $shortcut).Hash
+    $updateKey = (Get-Content -LiteralPath "$PSScriptRoot/../src-tauri/updater.pub" -Raw).Trim()
+    $binary = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($installedLauncher))
+    if (!$updateKey -or !$binary.Contains($updateKey) -or
+        !$binary.Contains('https://github.com/AliceGameLand/AliceGameLand-Launcher/releases/latest/download/tauri-update.json')) {
+        throw 'Installed launcher is missing the update key or stable feed'
+    }
     $expectedPayload = (Get-FileHash -LiteralPath $installedLauncher).Hash
     # The bundler sets the executable's package type for NSIS during packaging.
     if ($PayloadReceipt) {

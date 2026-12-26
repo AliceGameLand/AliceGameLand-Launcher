@@ -11,6 +11,14 @@ use crate::Launcher;
 
 pub static GAME_SESSIONS: tokio::sync::RwLock<()> = tokio::sync::RwLock::const_new(());
 
+// Windows installers must trust the release signer even when built outside CI.
+#[cfg(all(windows, not(debug_assertions)))]
+const PUBLIC_KEY: Option<&str> = {
+    let key = include_str!("../updater.pub");
+    assert!(!key.is_empty(), "Missing Windows updater public key");
+    Some(key)
+};
+#[cfg(not(all(windows, not(debug_assertions))))]
 const PUBLIC_KEY: Option<&str> = option_env!("ALICE_TAURI_UPDATE_PUBLIC_KEY");
 const STABLE_FEED: &str = "https://github.com/AliceGameLand/AliceGameLand-Launcher/releases/latest/download/tauri-update.json";
 const PREVIEW_FEED: &str = "https://github.com/AliceGameLand/AliceGameLand-Launcher/releases/download/tauri-preview-feed/tauri-update.json";
