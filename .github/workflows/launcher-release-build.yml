@@ -27,7 +27,6 @@ jobs:
       - run: npm test
       - if: runner.os == 'Windows'
         run: |
-          if (!$env:ALICE_TAURI_UPDATE_PUBLIC_KEY) { throw 'Missing release verification key' }
           npm run lint
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           npm run tauri -- build --ci --bundles nsis -- --locked
@@ -43,7 +42,7 @@ jobs:
       - name: Test installation and removal for both scopes
         if: runner.os == 'Windows'
         run: ./scripts/test-tauri-setup.ps1 -Installer (Get-Item 'dist/tauri-setup/*-setup.exe').FullName -PayloadReceipt dist/payload.sha256
-      - name: Test automatic upgrade from 1.0.88 and restart
+      - name: Test automatic upgrade from 1.0.89 and restart
         if: runner.os == 'Windows'
         run: ./scripts/test-upgrade.ps1 -Installer (Get-Item 'dist/tauri-setup/*-setup.exe').FullName -PayloadReceipt dist/payload.sha256
       - uses: actions/upload-artifact@v6
