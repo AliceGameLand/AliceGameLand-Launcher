@@ -302,6 +302,9 @@ fn download_file(
     if download.size.is_some_and(|size| received != size) {
         return Err("Downloaded game file has an unexpected size".into());
     }
+    if download.hash.is_none() && target.file_name().is_some_and(|name| name == "options.txt") {
+        crate::client_defaults::seed_game_options(stage.as_file_mut())?;
+    }
     stage.as_file().sync_all()?;
     if let (Some(hash), Some(digest)) = (&download.hash, digest) {
         if !digest_matches(digest, hash) {
@@ -491,6 +494,34 @@ mod tests {
             stream.write_all(&payload).unwrap();
         });
         (url, worker)
+    }
+
+    #[test]
+    fn seeds_new_options_once_and_preserves_player_changes() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        let root = temp.path().canonicalize()?;
+        let path = root.join("options.txt");
+        let template = "lang:ko_kr\r\nresourcePacks:[]\r\nguiScale:4";
+        let (url, worker) = serve(template.as_bytes().to_vec());
+        let plan = [PlannedArtifact {
+            relative_path: "options.txt".into(),
+            download: Download {
+                url,
+                size: Some(template.len() as u64),
+                hash: None,
+            },
+        }];
+        let client = Client::builder().no_proxy().build()?;
+        let cache = ValidationCache::load(&root.join("cache.json"));
+        ensure_all(&client, &root, &plan, &cache, |_| {})?;
+        worker.join().unwrap();
+        let saved = fs::read_to_string(&path)?;
+        assert_eq!(saved, format!("{template}\r\nfov:0.5\r\nsoundCategory_music:0.0\r\nmaxFps:140\r\nskipMultiplayerWarning:true\r\nrealmsNotifications:false\r\n"));
+        let custom = "lang:en_us\nfov:0.0\nsoundCategory_music:0.8\nmaxFps:60\nskipMultiplayerWarning:false\nrealmsNotifications:true\n";
+        fs::write(&path, custom)?;
+        ensure_all(&client, &root, &plan, &cache, |_| {})?;
+        assert_eq!(fs::read_to_string(path)?, custom);
+        Ok(())
     }
 
     #[test]

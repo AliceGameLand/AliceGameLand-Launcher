@@ -1,6 +1,6 @@
 use std::{
     fs,
-    io::{self, Write},
+    io::{self, Read, Seek, Write},
     path::Path,
 };
 
@@ -58,6 +58,41 @@ impl ClientDefaults {
     }
 }
 
+// Only called on an unpublished download, never on a player's saved options.
+pub fn seed_game_options(stage: &mut fs::File) -> Result<()> {
+    stage.rewind()?;
+    let mut template = String::new();
+    stage.read_to_string(&mut template)?;
+    let mut needs_newline = !template.is_empty() && !template.ends_with('\n');
+    let newline = if template.contains("\r\n") {
+        "\r\n"
+    } else {
+        "\n"
+    };
+    for line in [
+        "fov:0.5", // Minecraft stores (degrees - 70) / 40.
+        "soundCategory_music:0.0",
+        "lang:ko_kr",
+        "maxFps:140",
+        "skipMultiplayerWarning:true",
+        "realmsNotifications:false",
+    ] {
+        let (key, _) = line.split_once(':').unwrap();
+        if template
+            .lines()
+            .any(|old| old.split_once(':').is_some_and(|(name, _)| name == key))
+        {
+            continue;
+        }
+        if needs_newline {
+            stage.write_all(newline.as_bytes())?;
+            needs_newline = false;
+        }
+        write!(stage, "{line}{newline}")?;
+    }
+    Ok(())
+}
+
 fn hide_sodium_donations(path: &Path) -> Result<()> {
     let mut options = match fs::read(path) {
         Ok(bytes) => match serde_json::from_slice::<Value>(&bytes) {
@@ -95,6 +130,35 @@ fn hide_sodium_donations(path: &Path) -> Result<()> {
 
 fn write_plasmo_defaults(path: &Path, server_id: &str) -> Result<()> {
     if path.try_exists()? {
+        // Do not reformat or replace a player's values, including explicit mute and zero gain.
+        let contents = fs::read(path)?;
+        let Some(mut doc) = std::str::from_utf8(&contents)
+            .ok()
+            .and_then(|s| s.parse::<toml_edit::DocumentMut>().ok())
+        else {
+            return Ok(());
+        };
+        let Some(voice) = doc
+            .entry("voice")
+            .or_insert(toml_edit::table())
+            .as_table_like_mut()
+        else {
+            return Ok(());
+        };
+        if voice.contains_key("activation_threshold") && voice.contains_key("microphone_volume") {
+            return Ok(());
+        }
+        voice
+            .entry("activation_threshold")
+            .or_insert(toml_edit::value(-60.0));
+        voice
+            .entry("microphone_volume")
+            .or_insert(toml_edit::value(2.0));
+        let mut stage =
+            tempfile::NamedTempFile::new_in(path.parent().ok_or("Missing config directory")?)?;
+        stage.write_all(doc.to_string().as_bytes())?;
+        stage.as_file().sync_all()?;
+        stage.persist(path)?;
         return Ok(());
     }
     let mut stage =
@@ -137,6 +201,22 @@ mod tests {
     }
 
     #[test]
+    fn fills_only_missing_voice_values() -> Result<()> {
+        let directory = tempfile::tempdir()?;
+        let path = directory.path().join("client.toml");
+        fs::write(
+            &path,
+            "[voice]\nactivation_threshold = -38.0 # custom\n[advanced]\nvolume = 1\n",
+        )?;
+        write_plasmo_defaults(&path, CRIME_SCENE)?;
+        let text = fs::read_to_string(&path)?;
+        assert!(text.contains("activation_threshold = -38.0 # custom"));
+        assert!(text.contains("microphone_volume = 2.0"));
+        assert!(text.contains("[advanced]\nvolume = 1"));
+        Ok(())
+    }
+
+    #[test]
     fn initializes_voice_once_and_preserves_later_mute() -> Result<()> {
         let directory = tempfile::tempdir()?;
         let path = directory.path().join("client.toml");
@@ -148,6 +228,9 @@ mod tests {
         assert!(saved.contains(&format!(
             "[servers.{CRIME_SCENE_VOICE_ID}.distances]\n{PROXIMITY_ID} = 32"
         )));
+        assert!(saved.contains("activation_threshold = -60.0"));
+        assert!(saved.contains("microphone_volume = 2.0"));
+        let saved = saved.replace("-60.0", "-45.0").replace("2.0", "0.0");
         let muted = saved.replace("microphone_disabled = false", "microphone_disabled = true");
         fs::write(&path, &muted)?;
         write_plasmo_defaults(&path, CRIME_SCENE)?;
