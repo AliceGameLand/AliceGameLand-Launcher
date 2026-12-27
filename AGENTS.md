@@ -19,11 +19,13 @@
 - 마인크래프트 튜토리얼을 끈다: `options.txt`의 `tutorialStep:none`.
 - 튜토리얼 비활성화 여부는 개인 PC의 옵션으로 판단하지 않는다. 실제 배포 인덱스의 URL에서 받은 각 서버의 `options.txt`와 생성 코드에 `tutorialStep:none`이 있는지 검증한다.
 - 기존 설치도 게임 실행 직전에 `tutorialStep`만 `none`으로 맞춘다. 다른 옵션과 셰이더 설정은 보존하며, 옵션 파일 전체를 강제로 재다운로드하지 않는다.
+- 신규 설치 시 시야각 90(`fov:0.5`), 음악 0%(`soundCategory_music:0.0`), 한국어(`lang:ko_kr`), 최대 140 FPS(`maxFps:140`), 멀티플레이 경고 건너뛰기(`skipMultiplayerWarning:true`), Realms 알림 끄기(`realmsNotifications:false`)를 기본으로 한다. 기존 옵션과 이후 사용자가 변경한 값은 유지한다.
+- 서버 메뉴 모드는 대화 메시지 검증 불가 안내만 기본으로 숨긴다. `config/alice-menu.properties`의 `showUnverifiedChatWarning=true` 설정을 보존하며 신고 기능과 다른 알림은 변경하지 않는다.
 - GUI 배율은 4로 설정한다: `options.txt`의 `guiScale:4`.
 - 기본 셰이더는 `ComplementaryReimagined_r5.9.1.zip`이다. Iris 설정은 `enableShaders=true`와 `shaderPack=ComplementaryReimagined_r5.9.1.zip`을 사용하고, 해당 ZIP이 배포 목록에 있는지 확인한다.
 - Sodium, Iris, Koreanify, More Culling과 기존 Dynamic FPS, FerriteCore, ImmediatelyFast, Lithium을 서버별 모드 목록에 유지한다. Koreanify는 한국어 지원 모드다. 모드 추가·버전 변경 전 Minecraft 26.2/NeoForge 호환성과 배포 파일을 확인한다.
 - Sodium 비디오 설정의 커피 후원 버튼과 팝업을 숨긴다. `config/sodium-options.json`의 `notifications.has_cleared_donation_button`과 `notifications.has_seen_donation_prompt`만 `true`로 맞추고, 기존 그래픽 옵션은 보존한다.
-- Plasmo Voice의 첫 실행 기본값은 입력 모드 음성 감지, 근거리 32블록, 마이크 켜짐이다. `config/plasmovoice/client.toml`이 없을 때만 만든다. 32블록은 서버가 지원해야 하며, 서버 기본 거리가 32가 아니면 해당 서버 ID의 근거리 기본값을 클라이언트 설정에 넣는다.
+- Plasmo Voice의 기본값은 마이크 켜짐, 마이크 입력 볼륨 200%(`microphone_volume = 2.0`), 입력 감도 -60 dB(`activation_threshold = -60.0`), 입력 모드 음성 감지, 근거리 송신 거리 32블록이다. `config/plasmovoice/client.toml`이 없으면 생성하고 기존 파일에서는 누락된 기본값만 채운다. 마이크 입력 볼륨은 출력 볼륨과 구분하고, 기존 사용자가 조절한 볼륨, 음소거, 장치, 감도는 유지한다.
 - 눈내린마을은 Distant Horizons를 배포하지 않는다. 기존 공식 DH와 교체된 모드는 크기와 해시를 검증해 실행 전에 정리하고 전용 마을 지형과 시야 20을 유지한다.
 - 눈내린마을 리소스팩은 자동 접속과 동일한 포트 포함 주소의 servers.dat 항목에 acceptTextures=true를 매 실행 적용한다. 다른 서버 설정은 유지한다.
 - 눈내린마을은 기존 설치와 신규 설치 모두 매 실행 시 Sodium 후원 안내와 버튼을 숨긴다. 런처 기본값과 전용 모드 초기화에서 두 알림 값이 모두 true인지 확인한다.
