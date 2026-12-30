@@ -45,15 +45,16 @@ test('Alice Talk opens on both screens without connecting and restores play on a
         }
     }
     const real = { id: 'AliceDiamond-26.2', name: 'Diamond', minecraftVersion: '26.2' }
-    const talk = { id: 'AliceTalk', name: '앨리스의 고민상담', previewOnly: true }
+    const talk = { id: 'AliceTalk', name: '앨리스의 고민상담', minecraftVersion: '1.21.8', previewOnly: true }
     const calls = []
     const title = element('h1')
+    const meta = element('p')
     const context = {
         document: { createElement: element, createElementNS: (_, tag) => element(tag) },
         serverIcon: { getServerIcon }, serverArt: require('../app/assets/js/serverart'),
         homeList: element('div'), setupList: element('div'), homeStatus: element('p'),
         playButton: {}, homeArtwork: {}, defaultArtworkAlt: '', activeServer: real,
-        byId: id => id === 'homeServerName' ? title : {}, showView(){},
+        byId: id => id === 'homeServerName' ? title : meta, showView(){},
         statusRequest: 0, visibleView: 'landingContainer',
         core: { invoke: async (command, args) => calls.push([command, args.serverId]) }
     }
@@ -76,7 +77,11 @@ test('Alice Talk opens on both screens without connecting and restores play on a
         assert.equal(title.textContent, talk.name)
         assert.equal(title.children[0].src, 'assets/images/server-icons/alice-talk.png')
         assert.equal(context.playButton.disabled, true)
-        assert.equal(context.homeStatus.hidden, true)
+        assert.equal(context.homeStatus.hidden, false)
+        assert.equal(context.homeStatus.textContent, '접속 불가')
+        assert.equal(context.homeStatus.dataset.state, 'offline')
+        assert.equal(meta.hidden, false)
+        assert.equal(meta.textContent, 'Minecraft 1.21.8')
         assert.equal(context.activeServer, real)
         assert.deepEqual(calls, [])
         await other.click()

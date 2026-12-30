@@ -203,7 +203,7 @@ function setActiveServer(server) {
     if (!server.previewOnly) activeServer = server
     playButton.disabled = needsServerSelection || Boolean(server.previewOnly)
     statusRequest++
-    homeStatus.hidden = Boolean(server.previewOnly)
+    homeStatus.hidden = false
     const background = serverArt.getServerBackground(server.id)
     homeArtwork.src = background
     homeArtwork.alt = background === serverArt.DEFAULT_BACKGROUND ? defaultArtworkAlt : server.name
@@ -216,12 +216,16 @@ function setActiveServer(server) {
         title.prepend(logo)
     }
     const meta = byId('homeServerMeta')
-    meta.textContent = server.previewOnly ? '' : 'Minecraft ' + server.minecraftVersion
-    meta.hidden = Boolean(server.previewOnly)
+    meta.textContent = 'Minecraft ' + server.minecraftVersion
+    meta.hidden = false
     for (const button of homeList.querySelectorAll('button')) {
         button.setAttribute('aria-pressed', String(button.dataset.serverId === server.id))
     }
-    if (server.previewOnly) return
+    if (server.previewOnly) {
+        homeStatus.dataset.state = 'offline'
+        homeStatus.textContent = '접속 불가'
+        return
+    }
     homeStatus.dataset.state = 'checking'
     homeStatus.textContent = '상태 확인 중…'
     if (visibleView === 'landingContainer') void refreshServerStatus()
@@ -314,7 +318,7 @@ async function showAuthenticated(profile, { returnToSettings = false, refreshVis
     retryVisibility.hidden = !unavailable
     if (initial) {
         const entries = snapshot.showAliceTalk
-            ? [...availableServers, { id: 'AliceTalk', name: '앨리스의 고민상담', previewOnly: true }]
+            ? [...availableServers, { id: 'AliceTalk', name: '앨리스의 고민상담', minecraftVersion: '1.21.8', previewOnly: true }]
             : availableServers
         homeList.replaceChildren(...entries.map(server => makeChoice(server)))
         setupList.replaceChildren(...entries.map(server => makeChoice(server, true)))
