@@ -269,7 +269,6 @@ input { caret-color: var(--blue); accent-color: var(--blue); }
     background: var(--blue);
 }
 .home-server:disabled { color: var(--muted); }
-.home-server-copy h1 img { width: 1.3em; height: 1.3em; margin-right: 0.35em; vertical-align: middle; }
 .home-stage {
     display: flex;
     min-width: 0;

@@ -207,14 +207,7 @@ function setActiveServer(server) {
     const background = serverArt.getServerBackground(server.id)
     homeArtwork.src = background
     homeArtwork.alt = background === serverArt.DEFAULT_BACKGROUND ? defaultArtworkAlt : server.name
-    const title = byId('homeServerName')
-    title.textContent = server.name
-    if (server.previewOnly) {
-        const logo = document.createElement('img')
-        logo.src = serverIcon.getServerIcon(server)
-        logo.alt = ''
-        title.prepend(logo)
-    }
+    byId('homeServerName').textContent = server.name
     const meta = byId('homeServerMeta')
     meta.textContent = 'Minecraft ' + server.minecraftVersion
     meta.hidden = false
