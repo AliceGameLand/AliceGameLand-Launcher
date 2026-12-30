@@ -1,4 +1,5 @@
 const icons = Object.freeze({
+    'AliceTalk': 'alice-talk.png',
     'AliceDiamond-26.2': 'diamond.png',
     'AliceVrMinigames-26.2': 'minigames.png',
     'BurcomPvP-26.3': 'pvp.png',

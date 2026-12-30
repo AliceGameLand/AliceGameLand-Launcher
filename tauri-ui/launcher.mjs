@@ -205,7 +205,7 @@ function setActiveServer(server) {
     const meta = byId('homeServerMeta')
     meta.textContent = 'Minecraft ' + server.minecraftVersion
     meta.hidden = false
-    for (const button of homeList.children) {
+    for (const button of homeList.querySelectorAll('button')) {
         button.setAttribute('aria-pressed', String(button.dataset.serverId === server.id))
     }
     homeStatus.dataset.state = 'checking'
@@ -298,8 +298,12 @@ async function showAuthenticated(profile, { returnToSettings = false, refreshVis
     byId('firstServerAccessActions').hidden = Boolean(initial)
     retryVisibility.hidden = !unavailable
     if (initial) {
-        homeList.replaceChildren(...availableServers.map(server => makeChoice(server)))
-        setupList.replaceChildren(...availableServers.map(server => makeChoice(server, true)))
+        // Keep archived entries outside the selectable servers and saved game settings.
+        const entries = snapshot.showAliceTalk
+            ? [...availableServers, { id: 'AliceTalk', name: '앨리스의 고민상담', archived: true }]
+            : availableServers
+        homeList.replaceChildren(...entries.map(server => makeChoice(server)))
+        setupList.replaceChildren(...entries.map(server => makeChoice(server, true)))
         setActiveServer(initial)
         playButton.disabled = needsServerSelection
     }
@@ -898,8 +902,7 @@ function pickServer(servers, opener, select) {
 }
 
 function makeChoice(server, firstChoice = false) {
-    const item = document.createElement('button')
-    item.type = 'button'
+    const item = document.createElement(server.archived ? 'div' : 'button')
     item.className = 'home-server'
     item.dataset.serverId = server.id
     item.title = server.name
@@ -912,6 +915,13 @@ function makeChoice(server, firstChoice = false) {
     const name = document.createElement('span')
     name.textContent = server.name
     item.append(icon, name)
+    if (server.archived) {
+        const label = document.createElement('small')
+        label.textContent = '지난 콘텐츠'
+        name.append(label)
+        return item
+    }
+    item.type = 'button'
     if (firstChoice) {
         const ns = 'http://www.w3.org/2000/svg'
         const arrow = document.createElementNS(ns, 'svg')
@@ -924,7 +934,7 @@ function makeChoice(server, firstChoice = false) {
     }
 
     item.addEventListener('click', async () => {
-        const buttons = firstChoice ? setupList.children : homeList.children
+        const buttons = (firstChoice ? setupList : homeList).querySelectorAll('button')
         for (const button of buttons) button.disabled = true
         try {
             await core.invoke('select_server', { serverId: server.id })
@@ -1041,7 +1051,7 @@ function initializeHome(snapshot) {
         if (!server || needsServerSelection) return
         const progress = new core.Channel()
         const waitForGame = monitorLaunch(progress, server)
-        for (const button of homeList.children) button.disabled = true
+        for (const button of homeList.querySelectorAll('button')) button.disabled = true
         playButton.disabled = true
         byId('launch_content').hidden = true
         renderLaunchProgress({ phase: 'status', message: initialLaunchStage })
@@ -1055,7 +1065,7 @@ function initializeHome(snapshot) {
             launchDetails.hidden = true
             byId('launch_content').hidden = false
             playButton.disabled = !activeServer || needsServerSelection
-            for (const button of homeList.children) button.disabled = false
+            for (const button of homeList.querySelectorAll('button')) button.disabled = false
         }
     })
 }

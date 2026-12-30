@@ -134,6 +134,7 @@ struct Snapshot {
     servers: Vec<Server>,
     selected_server: Option<String>,
     visibility_unavailable: bool,
+    show_alice_talk: bool,
 }
 
 #[tauri::command]
@@ -215,6 +216,7 @@ async fn launcher_snapshot(
         servers,
         selected_server,
         visibility_unavailable: visibility.is_none(),
+        show_alice_talk: Policy::allows_public_or_group(visibility.as_ref(), &profile.id, "AliceTalk"),
     })
 }
 

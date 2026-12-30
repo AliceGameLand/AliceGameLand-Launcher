@@ -172,7 +172,7 @@ input { caret-color: var(--blue); accent-color: var(--blue); }
 .server-setup-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 24px; }
 .server-setup-list .home-server { width: 100%; max-width: none; height: auto; min-height: 66px; padding: 14px 18px; gap: 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); font-size: 17px; line-height: 25px; font-weight: 600; }
 .server-setup-list .home-server img { width: 36px; height: 36px; }
-.server-setup-list .home-server:hover { color: var(--blue); border-color: var(--blue); background: var(--blue-wash); }
+.server-setup-list button.home-server:hover { color: var(--blue); border-color: var(--blue); background: var(--blue-wash); }
 .server-setup-list .home-server span { flex: 1; white-space: normal; word-break: keep-all; }
 .server-setup-list .home-server svg { flex: none; width: 16px; height: 16px; fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .home-rail-tools {
@@ -269,6 +269,8 @@ input { caret-color: var(--blue); accent-color: var(--blue); }
     background: var(--blue);
 }
 .home-server:disabled { color: var(--muted); }
+.home-server small { display: block; margin-top: 2px; font-size: 12px; font-weight: 500; line-height: 16px; color: var(--muted); }
+.home-server-list .home-server:has(small) span { display: block; }
 .home-stage {
     display: flex;
     min-width: 0;

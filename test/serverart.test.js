@@ -30,7 +30,10 @@ test('Tauri server selection switches the home image and restores the garden', (
             if(!elements.has(id)) elements.set(id, {})
             return elements.get(id)
         },
-        homeList: { children: [] }, homeStatus: { dataset: {} }, visibleView: undefined
+        homeList: { querySelectorAll: selector => {
+            assert.equal(selector, 'button')
+            return []
+        } }, homeStatus: { dataset: {} }, visibleView: undefined
     }
     const select = vm.runInNewContext(source.slice(source.indexOf('function setActiveServer('),
         source.indexOf('function formatDownloadSize(')) + '\nsetActiveServer', context)

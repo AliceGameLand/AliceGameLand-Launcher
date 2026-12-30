@@ -167,6 +167,11 @@ mod tests {
         };
         assert_eq!(visible(ADMIN).len(), 9);
         assert!(policy.allows(ADMIN, "future-server"));
+        assert!(policy.allows(ADMIN, "AliceTalk"));
+        for id in [BURCOMPANY, HEYAN, "44444444444444448444444444444444"] {
+            assert!(!Policy::allows_public_or_group(Some(&policy), id, "AliceTalk"));
+        }
+        assert!(!Policy::allows_public_or_group(None, ADMIN, "AliceTalk"));
         for id in [ADMIN, BURCOMPANY, HEYAN, "44444444444444448444444444444444"] {
             assert!(Policy::allows_public_or_group(Some(&policy), id, "AliceSnowVillage-26.2"));
             assert!(Policy::allows_public_or_group(None, id, "AliceSnowVillage-26.2"));
