@@ -31,6 +31,7 @@ const defaultArtworkAlt = homeArtwork.alt
 let needsServerSelection
 let availableServers = []
 let activeServer
+let homeServer
 let activeProfile
 let accountActionInProgress = false
 const avatarRequests = new Map()
@@ -197,17 +198,30 @@ function monitorLaunch(progress, server) {
 }
 
 function setActiveServer(server) {
-    activeServer = server
+    // A preview has no game instance. Keep settings on the last playable server.
+    homeServer = server
+    if (!server.previewOnly) activeServer = server
+    playButton.disabled = needsServerSelection || Boolean(server.previewOnly)
+    statusRequest++
+    homeStatus.hidden = Boolean(server.previewOnly)
     const background = serverArt.getServerBackground(server.id)
     homeArtwork.src = background
     homeArtwork.alt = background === serverArt.DEFAULT_BACKGROUND ? defaultArtworkAlt : server.name
-    byId('homeServerName').textContent = server.name
+    const title = byId('homeServerName')
+    title.textContent = server.name
+    if (server.previewOnly) {
+        const logo = document.createElement('img')
+        logo.src = serverIcon.getServerIcon(server)
+        logo.alt = ''
+        title.prepend(logo)
+    }
     const meta = byId('homeServerMeta')
-    meta.textContent = 'Minecraft ' + server.minecraftVersion
-    meta.hidden = false
+    meta.textContent = server.previewOnly ? '' : 'Minecraft ' + server.minecraftVersion
+    meta.hidden = Boolean(server.previewOnly)
     for (const button of homeList.querySelectorAll('button')) {
         button.setAttribute('aria-pressed', String(button.dataset.serverId === server.id))
     }
+    if (server.previewOnly) return
     homeStatus.dataset.state = 'checking'
     homeStatus.textContent = '상태 확인 중…'
     if (visibleView === 'landingContainer') void refreshServerStatus()
@@ -254,10 +268,10 @@ function renderLaunchProgress({ phase, message, current, total }) {
 }
 
 async function refreshServerStatus() {
-    if (visibleView !== 'landingContainer' || !activeServer) return
+    if (visibleView !== 'landingContainer' || !homeServer || homeServer.previewOnly) return
     const request = ++statusRequest
     homeStatus.hidden = false
-    const players = await core.invoke('server_status', { serverId: activeServer.id }).catch(() => null)
+    const players = await core.invoke('server_status', { serverId: homeServer.id }).catch(() => null)
     if (request !== statusRequest) return
     homeStatus.dataset.state = players ? 'online' : 'unknown'
     homeStatus.textContent = players ? `접속 ${players.online}/${players.max}명` : '접속 상태 확인 불가'
@@ -268,6 +282,7 @@ window.setInterval(refreshServerStatus, 5 * 60 * 1000)
 function clearServerChoices() {
     availableServers = []
     activeServer = undefined
+    homeServer = undefined
     homeArtwork.src = serverArt.DEFAULT_BACKGROUND
     homeArtwork.alt = defaultArtworkAlt
     needsServerSelection = true
@@ -298,14 +313,12 @@ async function showAuthenticated(profile, { returnToSettings = false, refreshVis
     byId('firstServerAccessActions').hidden = Boolean(initial)
     retryVisibility.hidden = !unavailable
     if (initial) {
-        // Keep archived entries outside the selectable servers and saved game settings.
         const entries = snapshot.showAliceTalk
-            ? [...availableServers, { id: 'AliceTalk', name: '앨리스의 고민상담', archived: true }]
+            ? [...availableServers, { id: 'AliceTalk', name: '앨리스의 고민상담', previewOnly: true }]
             : availableServers
         homeList.replaceChildren(...entries.map(server => makeChoice(server)))
         setupList.replaceChildren(...entries.map(server => makeChoice(server, true)))
         setActiveServer(initial)
-        playButton.disabled = needsServerSelection
     }
 
     if (!initial) await showSavedProfileChoices()
@@ -902,7 +915,7 @@ function pickServer(servers, opener, select) {
 }
 
 function makeChoice(server, firstChoice = false) {
-    const item = document.createElement(server.archived ? 'div' : 'button')
+    const item = document.createElement('button')
     item.className = 'home-server'
     item.dataset.serverId = server.id
     item.title = server.name
@@ -915,12 +928,6 @@ function makeChoice(server, firstChoice = false) {
     const name = document.createElement('span')
     name.textContent = server.name
     item.append(icon, name)
-    if (server.archived) {
-        const label = document.createElement('small')
-        label.textContent = '지난 콘텐츠'
-        name.append(label)
-        return item
-    }
     item.type = 'button'
     if (firstChoice) {
         const ns = 'http://www.w3.org/2000/svg'
@@ -937,11 +944,10 @@ function makeChoice(server, firstChoice = false) {
         const buttons = (firstChoice ? setupList : homeList).querySelectorAll('button')
         for (const button of buttons) button.disabled = true
         try {
-            await core.invoke('select_server', { serverId: server.id })
+            if (!server.previewOnly) await core.invoke('select_server', { serverId: server.id })
+            if (firstChoice) needsServerSelection = false
             setActiveServer(server)
             if (firstChoice) {
-                needsServerSelection = false
-                playButton.disabled = false
                 await showView('landingContainer')
                 homeList.querySelector('[aria-pressed="true"]')?.focus()
             }
@@ -1047,8 +1053,8 @@ function initializeHome(snapshot) {
         }
     })
     playButton.addEventListener('click', async () => {
-        const server = activeServer
-        if (!server || needsServerSelection) return
+        const server = homeServer
+        if (!server || server.previewOnly || needsServerSelection) return
         const progress = new core.Channel()
         const waitForGame = monitorLaunch(progress, server)
         for (const button of homeList.querySelectorAll('button')) button.disabled = true
@@ -1064,7 +1070,7 @@ function initializeHome(snapshot) {
         } finally {
             launchDetails.hidden = true
             byId('launch_content').hidden = false
-            playButton.disabled = !activeServer || needsServerSelection
+            playButton.disabled = !homeServer || homeServer.previewOnly || needsServerSelection
             for (const button of homeList.querySelectorAll('button')) button.disabled = false
         }
     })

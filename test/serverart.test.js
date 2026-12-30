@@ -26,6 +26,7 @@ test('Tauri server selection switches the home image and restores the garden', (
     const elements = new Map()
     const context = {
         serverArt, homeArtwork, defaultArtworkAlt: 'Garden', activeServer: undefined,
+        playButton: {}, needsServerSelection: false, statusRequest: 0,
         byId(id){
             if(!elements.has(id)) elements.set(id, {})
             return elements.get(id)

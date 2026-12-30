@@ -32,23 +32,57 @@ test('unknown servers retain custom icons and absent icons use the mascot', () =
     }
 })
 
-test('Alice Talk is informational on both screens and never binds a selection handler', () => {
+test('Alice Talk opens on both screens without connecting and restores play on a real server', async () => {
     const source = fs.readFileSync(path.join(__dirname, '../tauri-ui/launcher.mjs'), 'utf8')
-    const document = {
-        createElement(tag){
-            return {
-                tag, dataset: {}, children: [], append(...nodes){ this.children.push(...nodes) },
-                addEventListener(event){ assert.notEqual(event, 'click') }
-            }
+    const section = (start, end) => source.slice(source.indexOf(start), source.indexOf(end, source.indexOf(start)))
+    function element(tag){
+        return {
+            tag, dataset: {}, children: [], append(...nodes){ this.children.push(...nodes) },
+            prepend(node){ this.children.unshift(node) },
+            addEventListener(event, handler){ this[event] = handler },
+            setAttribute(key, value){ this[key] = value },
+            querySelectorAll(){ return this.children }, querySelector(){ return null }
         }
     }
-    const makeChoice = require('node:vm').runInNewContext(source.slice(source.indexOf('function makeChoice('),
-        source.indexOf('function initializeHome(')) + '\nmakeChoice', { document, serverIcon: { getServerIcon } })
+    const real = { id: 'AliceDiamond-26.2', name: 'Diamond', minecraftVersion: '26.2' }
+    const talk = { id: 'AliceTalk', name: '앨리스의 고민상담', previewOnly: true }
+    const calls = []
+    const title = element('h1')
+    const context = {
+        document: { createElement: element, createElementNS: (_, tag) => element(tag) },
+        serverIcon: { getServerIcon }, serverArt: require('../app/assets/js/serverart'),
+        homeList: element('div'), setupList: element('div'), homeStatus: element('p'),
+        playButton: {}, homeArtwork: {}, defaultArtworkAlt: '', activeServer: real,
+        byId: id => id === 'homeServerName' ? title : {}, showView(){},
+        statusRequest: 0, visibleView: 'landingContainer',
+        core: { invoke: async (command, args) => calls.push([command, args.serverId]) }
+    }
+    const { makeChoice, refreshServerStatus } = require('node:vm').runInNewContext(
+        section('function makeChoice(', 'function initializeHome(') +
+        section('function setActiveServer(', 'function formatDownloadSize(') +
+        section('async function refreshServerStatus(', 'window.setInterval(') +
+        '\n;({ makeChoice, refreshServerStatus })', context)
     for(const setup of [true, false]){
-        const item = makeChoice({ id: 'AliceTalk', name: '앨리스의 고민상담', archived: true }, setup)
-        assert.equal(item.tag, 'div')
-        assert.equal(item.children[0].src, 'assets/images/server-icons/alice-talk.png')
-        assert.equal(item.children[1].textContent, '앨리스의 고민상담')
-        assert.equal(item.children[1].children[0].textContent, '지난 콘텐츠')
+        context.needsServerSelection = setup
+        calls.length = 0
+        const item = makeChoice(talk, setup)
+        const other = makeChoice(real)
+        context.homeList.children = [item, other]
+        assert.equal(item.tag, 'button')
+        assert.equal(item.children[1].children.length, 0)
+        await item.click()
+        await refreshServerStatus()
+        assert.equal(item['aria-pressed'], 'true')
+        assert.equal(title.textContent, talk.name)
+        assert.equal(title.children[0].src, 'assets/images/server-icons/alice-talk.png')
+        assert.equal(context.playButton.disabled, true)
+        assert.equal(context.homeStatus.hidden, true)
+        assert.equal(context.activeServer, real)
+        assert.deepEqual(calls, [])
+        await other.click()
+        assert.equal(context.playButton.disabled, false)
+        assert.equal(context.homeStatus.hidden, false)
+        assert.equal(item['aria-pressed'], 'false')
+        assert.deepEqual(calls, [['select_server', real.id], ['server_status', real.id]])
     }
 })
