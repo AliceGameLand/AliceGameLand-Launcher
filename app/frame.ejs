@@ -13,10 +13,37 @@
     <div class="frame-spacer"></div>
     <div id="frameHomeActions" class="frame-home-actions" hidden>
         <button id="launcherUpdateButton" class="quiet-button" type="button" hidden><%= lang('landing.updateAvailableTooltip') %></button>
-        <button id="avatarOverlay" class="quiet-button account-button" type="button" title="<%= lang('landing.usernameEditButton') %>">
-            <span id="avatarContainer" aria-hidden="true"></span>
-            <span id="user_text"><%= lang('landing.usernamePlaceholder') %></span>
-        </button>
+        <div class="account-switcher">
+            <button id="avatarOverlay" class="quiet-button account-button" type="button" aria-expanded="false"
+                aria-controls="accountDropdown" title="<%= lang('landing.accountMenu') %>">
+                <span id="avatarContainer" aria-hidden="true"></span>
+                <span id="user_text"><%= lang('landing.usernamePlaceholder') %></span>
+                <svg class="account-chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
+            </button>
+            <div id="accountDropdown" role="group" aria-label="<%= lang('landing.accountMenu') %>" hidden>
+                <div class="account-current" aria-current="true">
+                    <span id="currentAccountAvatar"></span>
+                    <span id="currentAccountName"></span>
+                    <span><%= lang('landing.currentAccount') %></span>
+                    <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m4 10 4 4 8-8"/></svg>
+                </div>
+                <div id="savedAccounts"></div>
+                <div class="account-shortcuts">
+                    <button id="accountSkin" class="quiet-button" type="button" aria-haspopup="dialog">
+                        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 3a3 3 0 0 0 6 0l5 2.5-1.5 4L14 8.4V17H6V8.4L3.5 9.5 2 5.5Z"/></svg>
+                        <%= lang('skin.title') %>
+                    </button>
+                    <button id="accountAdd" class="quiet-button" type="button">
+                        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h12M10 4v12"/></svg>
+                        <%= lang('landing.addAccount') %>
+                    </button>
+                    <button id="accountSettings" class="quiet-button" type="button">
+                        <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="6" r="3.25"/><path d="M3.5 17a6.5 5.5 0 0 1 13 0Z"/></svg>
+                        <%= lang('landing.usernameEditButton') %>
+                    </button>
+                </div>
+            </div>
+        </div>
         <button id="settingsMediaButton" class="quiet-button" type="button">
             <svg class="frame-settings-icon" viewBox="0 0 20 20" aria-hidden="true">
                 <path d="M3 5h14M3 10h14M3 15h14M7 3v4m6 1v4m-5 1v4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>

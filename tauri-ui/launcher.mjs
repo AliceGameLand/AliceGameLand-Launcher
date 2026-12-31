@@ -16,6 +16,8 @@ const homeList = byId('homeServerList')
 const setupList = byId('firstServerList')
 const retryVisibility = byId('retryServerVisibility')
 const changeServerAccount = byId('changeServerAccount')
+const accountButton = byId('avatarOverlay')
+const accountDropdown = byId('accountDropdown')
 const overlay = byId('overlayContainer')
 const acknowledge = byId('overlayAcknowledge')
 const playButton = byId('launch_button')
@@ -79,6 +81,7 @@ if (titleBar.classList.contains('frame-mac')) {
 }
 
 async function showView(id) {
+    closeAccountDropdown()
     if (!visibleView) await startupLoading
     const revision = ++viewRevision
     viewFade?.cancel()
@@ -116,6 +119,7 @@ async function showView(id) {
 }
 
 function openDialog(panel, restoreFocus, cancel, onDismiss) {
+    closeAccountDropdown()
     for (const candidate of overlay.querySelectorAll('[role="dialog"]')) {
         candidate.style.display = candidate === panel ? 'block' : 'none'
     }
@@ -335,6 +339,10 @@ async function accountAction(button, command, args, failureTitle) {
     accountActionInProgress = true
     const previousView = visibleView
     const signingIn = command === 'microsoft_sign_in'
+    // 계정별 서버 목록을 교체하는 동안 이전 계정으로 실행하거나 설정을 열지 않는다.
+    if (previousView === 'landingContainer') {
+        byId('landingContainer').inert = byId('frameHomeActions').inert = true
+    }
     button.disabled = true
     try {
         if (signingIn) await showView('waitingContainer')
@@ -364,6 +372,11 @@ async function accountAction(button, command, args, failureTitle) {
     } finally {
         accountActionInProgress = false
         button.disabled = false
+        if (previousView === 'landingContainer') {
+            byId('landingContainer').inert = false
+            byId('frameHomeActions').inert = overlay.style.display === 'grid'
+            if (visibleView === 'landingContainer') accountButton.focus()
+        }
         if (visibleView === 'settingsContainer') {
             (button.isConnected ? button : byId('settingsAddMicrosoftAccount')).focus()
         }
@@ -729,6 +742,92 @@ function selectSavedAccount(profile, button) {
     return accountAction(button, 'select_account', { accountId: profile.id }, '계정을 바꾸지 못했어요')
 }
 
+function closeAccountDropdown() {
+    accountDropdown.hidden = true
+    accountButton.setAttribute('aria-expanded', 'false')
+}
+
+function bindAccountDropdown() {
+    const switcher = accountButton.parentElement
+    const list = byId('savedAccounts')
+    const skin = byId('accountSkin')
+    const settings = byId('accountSettings')
+    let request = 0
+
+    async function toggle() {
+        if (!accountDropdown.hidden) return closeAccountDropdown()
+        if (accountActionInProgress || !activeProfile) return
+        const revision = ++request
+        const name = byId('currentAccountName')
+        name.textContent = name.title = activeProfile.name
+        byId('currentAccountAvatar').replaceChildren(accountImage(activeProfile, 28))
+        list.replaceChildren()
+        list.scrollTop = 0
+        accountDropdown.hidden = false
+        accountButton.setAttribute('aria-expanded', 'true')
+        const profiles = await storedProfiles()
+        if (accountDropdown.hidden || request !== revision) return
+        for (const profile of profiles) {
+            if (profile.id === activeProfile.id) continue
+            const row = document.createElement('button')
+            row.type = 'button'
+            row.className = 'quiet-button'
+            const label = document.createElement('span')
+            label.textContent = row.title = profile.name
+            row.append(accountImage(profile, 28), label)
+            row.addEventListener('click', () => {
+                closeAccountDropdown()
+                void selectSavedAccount(profile, accountButton)
+            })
+            list.append(row)
+        }
+    }
+
+    accountButton.addEventListener('click', toggle)
+    skin.addEventListener('click', () => openAccountSkin(activeProfile, accountButton))
+    byId('accountAdd').addEventListener('click', () => {
+        closeAccountDropdown()
+        void signIn(accountButton)
+    })
+    settings.addEventListener('click', () => {
+        closeAccountDropdown()
+        void openSettings('settingsTabAccount', accountButton)
+    })
+    function dismissOutside(event) {
+        if (!accountDropdown.hidden && !switcher.contains(event.target)) closeAccountDropdown()
+    }
+    document.addEventListener('pointerdown', dismissOutside)
+    document.addEventListener('focusin', dismissOutside)
+    window.addEventListener('blur', closeAccountDropdown)
+    switcher.addEventListener('keydown', async event => {
+        if (event.key === 'Escape' && !accountDropdown.hidden) {
+            closeAccountDropdown()
+            accountButton.focus()
+            return
+        }
+        if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
+        event.preventDefault()
+        if (accountDropdown.hidden) await toggle()
+        if (accountDropdown.hidden) return
+        const buttons = [...accountDropdown.querySelectorAll('button')]
+        const index = buttons.indexOf(document.activeElement)
+        const next = event.key === 'ArrowDown' ? (index + 1) % buttons.length : Math.max(0, index) - 1
+        buttons.at(next).focus()
+    })
+}
+
+function openAccountSkin(profile, opener, image) {
+    if (accountActionInProgress) return
+    skinSettings.open(profile, opener, () => {
+        avatarRequests.delete(profile.id)
+        if (image) loadAccountAvatar(image, profile.id)
+        if (activeProfile?.id === profile.id) {
+            const frameAvatar = byId('avatarContainer').querySelector('img')
+            if (frameAvatar) loadAccountAvatar(frameAvatar, profile.id)
+        }
+    })
+}
+
 async function showSavedProfileChoices() {
     const list = byId('firstSavedServerAccounts')
     const accounts = (await storedProfiles()).filter(account => account.id !== activeProfile?.id)
@@ -798,17 +897,7 @@ function settingsAccountRow(profile) {
     changeSkin.addEventListener('pointerenter', warmSkin, { once: true })
     changeSkin.addEventListener('focus', warmSkin, { once: true })
     if (current) warmSkin()
-    changeSkin.addEventListener('click', () => {
-        if (accountActionInProgress) return
-        skinSettings.open(profile, changeSkin, () => {
-            avatarRequests.delete(profile.id)
-            loadAccountAvatar(image, profile.id)
-            if (activeProfile?.id === profile.id) {
-                const frameAvatar = byId('avatarContainer').querySelector('img')
-                if (frameAvatar) loadAccountAvatar(frameAvatar, profile.id)
-            }
-        })
-    })
+    changeSkin.addEventListener('click', () => openAccountSkin(profile, changeSkin, image))
 
     const signOut = document.createElement('button')
     signOut.type = 'button'
@@ -963,10 +1052,9 @@ function initializeHome(snapshot) {
     bindUpdates(snapshot)
 
     const settingsButton = byId('settingsMediaButton')
-    const accountButton = byId('avatarOverlay')
     const settingsDone = byId('settingsNavDone')
     settingsButton.addEventListener('click', () => openSettings('settingsTabMinecraft', settingsButton))
-    accountButton.addEventListener('click', () => openSettings('settingsTabAccount', accountButton))
+    bindAccountDropdown()
     for (const tab of settingsTabs) {
         const id = tab.getAttribute('rSc')
         tab.addEventListener('click', () => {
@@ -1054,6 +1142,7 @@ function initializeHome(snapshot) {
         if (!server || server.previewOnly || needsServerSelection) return
         const progress = new core.Channel()
         const waitForGame = monitorLaunch(progress, server)
+        accountButton.disabled = true
         for (const button of homeList.querySelectorAll('button')) button.disabled = true
         playButton.disabled = true
         byId('launch_content').hidden = true
@@ -1066,6 +1155,7 @@ function initializeHome(snapshot) {
             showError('게임을 시작하지 못했어요', error, playButton)
         } finally {
             launchDetails.hidden = true
+            accountButton.disabled = false
             byId('launch_content').hidden = false
             playButton.disabled = !homeServer || homeServer.previewOnly || needsServerSelection
             for (const button of homeList.querySelectorAll('button')) button.disabled = false
