@@ -53,7 +53,7 @@ test('Alice Talk opens on both screens without connecting and restores play on a
         document: { createElement: element, createElementNS: (_, tag) => element(tag) },
         serverIcon: { getServerIcon }, serverArt: require('../app/assets/js/serverart'),
         homeList: element('div'), setupList: element('div'), homeStatus: element('p'),
-        playButton: {}, homeArtwork: {}, defaultArtworkAlt: '', activeServer: real,
+        playButton: {}, setArtwork(){}, defaultArtworkAlt: '', activeServer: real,
         byId: id => id === 'homeServerName' ? title : meta, showView(){},
         statusRequest: 0, visibleView: 'landingContainer',
         core: { invoke: async (command, args) => calls.push([command, args.serverId]) }

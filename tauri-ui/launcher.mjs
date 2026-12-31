@@ -30,6 +30,7 @@ const launchAmount = byId('launch_progress_amount')
 const homeStatus = byId('homeServerStatus')
 const homeArtwork = document.querySelector('.home-art')
 const defaultArtworkAlt = homeArtwork.alt
+const setArtwork = serverArt.createArtworkTransition(homeArtwork)
 let needsServerSelection
 let availableServers = []
 let activeServer
@@ -202,21 +203,26 @@ function monitorLaunch(progress, server) {
 }
 
 function setActiveServer(server) {
+    const previous = visibleView === 'landingContainer' ? homeList.querySelector('[aria-pressed="true"]') : null
     // A preview has no game instance. Keep settings on the last playable server.
     homeServer = server
     if (!server.previewOnly) activeServer = server
     playButton.disabled = needsServerSelection || Boolean(server.previewOnly)
     statusRequest++
     homeStatus.hidden = false
-    const background = serverArt.getServerBackground(server.id)
-    homeArtwork.src = background
-    homeArtwork.alt = background === serverArt.DEFAULT_BACKGROUND ? defaultArtworkAlt : server.name
     byId('homeServerName').textContent = server.name
     const meta = byId('homeServerMeta')
     meta.textContent = 'Minecraft ' + server.minecraftVersion
     meta.hidden = false
     for (const button of homeList.querySelectorAll('button')) {
         button.setAttribute('aria-pressed', String(button.dataset.serverId === server.id))
+    }
+    if (previous?.dataset.serverId !== server.id) {
+        const background = serverArt.getServerBackground(server.id)
+        const alt = background === serverArt.DEFAULT_BACKGROUND ? defaultArtworkAlt : server.name
+        void setArtwork(background, alt, Boolean(previous))
+        const selected = homeList.querySelector('[aria-pressed="true"]')
+        if (previous && selected) animateServerSelection(previous, selected)
     }
     if (server.previewOnly) {
         homeStatus.dataset.state = 'offline'
@@ -226,6 +232,21 @@ function setActiveServer(server) {
     homeStatus.dataset.state = 'checking'
     homeStatus.textContent = '상태 확인 중…'
     if (visibleView === 'landingContainer') void refreshServerStatus()
+}
+
+function animateServerSelection(previous, selected) {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const from = previous.getBoundingClientRect()
+    const to = selected.getBoundingClientRect()
+    const offset = from.top + from.height / 2 - to.top - to.height / 2
+    // 가로 목록에서는 책갈피가 다른 서버 이름을 가로지르지 않게 이동 폭을 줄인다.
+    const direction = Math.sign(from.left - to.left)
+    selected.style.setProperty('--bookmark-from', `${direction * 10}px ${offset}px`)
+    const copy = document.querySelector('.home-server-copy')
+    copy.animate([
+        { opacity: 0.35, transform: `translate(${-direction * 8}px, ${-Math.sign(offset) * 6}px)` },
+        { opacity: 1, transform: 'none' }
+    ], { duration: 200, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' })
 }
 
 function formatDownloadSize(bytes) {
@@ -284,8 +305,7 @@ function clearServerChoices() {
     availableServers = []
     activeServer = undefined
     homeServer = undefined
-    homeArtwork.src = serverArt.DEFAULT_BACKGROUND
-    homeArtwork.alt = defaultArtworkAlt
+    void setArtwork(serverArt.DEFAULT_BACKGROUND, defaultArtworkAlt, false)
     needsServerSelection = true
     statusRequest++
     homeStatus.hidden = true

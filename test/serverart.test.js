@@ -22,16 +22,16 @@ test('only Snow Village has a dedicated home image', () => {
 
 test('Tauri server selection switches the home image and restores the garden', () => {
     const source = fs.readFileSync(path.join(__dirname, '../tauri-ui/launcher.mjs'), 'utf8')
-    const homeArtwork = { src: DEFAULT_BACKGROUND, alt: 'Garden' }
+    const homeArtwork = { src: DEFAULT_BACKGROUND, alt: 'Garden', ownerDocument: {} }
     const elements = new Map()
     const context = {
-        serverArt, homeArtwork, defaultArtworkAlt: 'Garden', activeServer: undefined,
+        serverArt, setArtwork: serverArt.createArtworkTransition(homeArtwork), defaultArtworkAlt: 'Garden', activeServer: undefined,
         playButton: {}, needsServerSelection: false, statusRequest: 0,
         byId(id){
             if(!elements.has(id)) elements.set(id, {})
             return elements.get(id)
         },
-        homeList: { querySelectorAll: selector => {
+        homeList: { querySelector: () => null, querySelectorAll: selector => {
             assert.equal(selector, 'button')
             return []
         } }, homeStatus: { dataset: {} }, visibleView: undefined
@@ -43,4 +43,28 @@ test('Tauri server selection switches the home image and restores the garden', (
         assert.equal(homeArtwork.src, getServerBackground(server.id))
         assert.equal(homeArtwork.alt, server.id === snowId ? server.name : 'Garden')
     }
+})
+
+test('a slow or failed image cannot overwrite a newer server selection', async () => {
+    const pending = []
+    const view = {
+        Image: class {
+            decode(){ return new Promise((resolve, reject) => pending.push({ resolve, reject })) }
+        }
+    }
+    const artwork = {
+        ownerDocument: { defaultView: view }, src: DEFAULT_BACKGROUND, alt: 'Garden',
+        getAttribute(key){ return this[key] }
+    }
+    const show = serverArt.createArtworkTransition(artwork)
+    const snow = show(getServerBackground(snowId), 'Snow', true)
+    await show(DEFAULT_BACKGROUND, 'Garden', true)
+    pending[0].resolve()
+    await snow
+    const broken = show('missing.png', 'Missing', true)
+    pending[1].reject(new Error('decoding failed'))
+    await broken
+    assert.equal(pending.length, 2)
+    assert.equal(artwork.src, DEFAULT_BACKGROUND)
+    assert.equal(artwork.alt, 'Garden')
 })
