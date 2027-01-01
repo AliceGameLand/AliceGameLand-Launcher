@@ -1,7 +1,7 @@
 /* global createImageBitmap */
 import { createSkinPreview, decodeSkin, drawThumbnail } from './skin-preview.mjs'
 import { skinLibrary } from './skin-library.mjs'
-import { createCapePicker } from './cape-picker.mjs'
+import { createOptionPicker } from './option-picker.mjs'
 
 const maxStoredTextures = 48
 const maxTextureBytes = 1024 * 1024
@@ -51,13 +51,28 @@ export function createSkinSettings(document, openDialog, invoke) {
     const storedBlobs = new WeakSet()
     let textureCache
     let editor
-    const capePicker = createCapePicker(capes, byId('skinCapeOptions'), texture => loadCapeImage(editor, texture), value => {
+    const capePicker = createOptionPicker(capes, byId('skinCapeOptions'), value => {
         const state = editor
         state.capeDraft = value
         announce(capeStatus)
         updateControls(state)
         void showCape(state, state.ownedCapes.find(item => item.id === value), true)
-    })
+    }, drawCapeThumbnail)
+
+    async function drawCapeThumbnail(canvas, entry) {
+        canvas.dataset.texture = entry.texture ?? ''
+        canvas.hidden = true
+        if (!entry.texture) return
+        const image = await loadCapeImage(editor, entry.texture).catch(() => null)
+        if (!image || canvas.dataset.texture !== entry.texture) return
+        const scale = Math.max(1, image.width / 64)
+        const context = canvas.getContext('2d')
+        context.imageSmoothingEnabled = false
+        context.clearRect(0, 0, 10, 16)
+        // The cape's outer face is the first 10 by 16 rectangle in the atlas.
+        context.drawImage(image, scale, scale, 10 * scale, 16 * scale, 0, 0, 10, 16)
+        canvas.hidden = false
+    }
 
     function updateControls(state) {
         const { selected, current, busy, loadingProfile } = state

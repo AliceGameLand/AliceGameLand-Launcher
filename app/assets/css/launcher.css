@@ -740,47 +740,64 @@ input { caret-color: var(--blue); accent-color: var(--blue); }
 .skin-cape-controls { display: grid; grid-template-columns: max-content minmax(0, 335px); align-items: center; gap: 0 10px; }
 .skin-cape-controls .skin-status { grid-column: 2; }
 .skin-cape-picker { display: flex; flex-wrap: wrap; gap: 8px; }
-.skin-cape-dropdown { position: relative; flex: 1 1 130px; min-width: 0; }
-#skinCapeSelect, #skinCapeOptions li {
+.skin-cape-picker .option-picker { flex: 1 1 130px; }
+.option-picker { position: relative; min-width: 0; }
+.option-picker button, .option-picker li {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 10px;
     min-width: 0;
-    padding: 6px 10px;
+    padding: 8px 12px;
     color: var(--ink);
+    font-weight: 550;
     text-align: left;
 }
-#skinCapeSelect {
+.option-picker button {
     width: 100%;
     min-height: 40px;
     border: 1px solid var(--control-line);
     border-radius: 8px;
     background: var(--surface);
 }
-#skinCapeSelect:disabled { color: var(--muted); border-color: var(--line); }
-#skinCapeSelect:hover:enabled { background: var(--paper); }
-#skinCapeSelect svg { flex: none; margin-inline-start: auto; }
-#skinCapeValue { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#skinCapeOptions {
+.option-picker button:disabled { color: var(--muted); background: var(--rail); border-color: var(--line); }
+.option-picker button[aria-busy] { cursor: progress; }
+.option-picker button:enabled:hover { background: var(--paper); }
+.option-picker button[aria-expanded="true"] { border-color: var(--blue); color: var(--blue); }
+.option-picker button svg { flex: none; margin-left: auto; }
+.option-picker button[aria-expanded="true"] svg { transform: rotate(180deg); }
+.option-picker button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.option-picker [role="listbox"] {
     position: absolute;
     z-index: 2;
-    inset: auto 0 calc(100% + 6px);
-    max-height: min(290px, 48dvh);
-    overflow: auto;
+    inset: calc(100% + 6px) 0 auto;
+    max-height: min(292px, var(--picker-space));
+    overflow-y: auto;
     margin: 0;
-    padding: 4px;
-    border-radius: 8px;
+    padding: 6px;
+    border-radius: var(--radius);
     list-style: none;
     overscroll-behavior: contain;
     background: var(--surface);
-    box-shadow: 0 4px 18px rgb(0 0 0 / 23%);
+    box-shadow: 0 6px 24px rgb(29 42 58 / 22%), 0 2px 5px rgb(29 42 58 / 12%);
     scrollbar-width: thin;
 }
-#skinCapeOptions li { min-height: 32px; border-radius: 4px; overflow-wrap: anywhere; cursor: pointer; }
-#skinCapeOptions li:hover { background: var(--paper); }
-#skinCapeOptions li[aria-selected="true"] { background: var(--blue-wash); color: var(--focus); }
-#skinCapeOptions li[data-active] { outline: 1px solid var(--blue); outline-offset: -1px; }
-.skin-cape-dropdown canvas { flex: none; width: 10px; height: 16px; image-rendering: pixelated; }
+.option-picker [data-above] { inset-block: auto calc(100% + 6px); }
+.option-picker li { min-height: 40px; border-radius: 8px; overflow-wrap: anywhere; cursor: pointer; }
+.option-picker li:hover { background: var(--paper); }
+.option-picker li[aria-selected="true"] { background: var(--blue-wash); color: var(--blue); font-weight: 650; }
+.option-picker li[aria-selected="true"]::after {
+    content: "";
+    flex: none;
+    width: 7px;
+    height: 12px;
+    margin: 0 4px 3px auto;
+    border: solid currentColor;
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+}
+.option-picker li[aria-disabled="true"] { color: var(--muted); background: var(--rail); cursor: default; }
+.option-picker li[data-active] { outline: 2px solid var(--focus); outline-offset: -2px; }
+.option-picker canvas { flex: none; width: 10px; height: 16px; image-rendering: pixelated; }
 .skin-status { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
 .skin-status:not(:empty) { margin-top: 6px; }
 .skin-status[data-kind="error"] { color: var(--danger); }
@@ -1489,19 +1506,7 @@ input:checked + .toggleSwitchSlider:before {
 }
 .settingsDropinRemoveButton:hover { text-decoration: underline; text-underline-offset: 3px; }
 
-#settingsShadersSelect {
-    display: block;
-    width: min(100%, 420px);
-    min-height: 38px;
-    margin-top: 10px;
-    padding: 5px 10px;
-    border: 1px solid var(--control-line);
-    border-radius: 6px;
-    background: var(--surface);
-    color: var(--ink);
-    font: inherit;
-    text-overflow: ellipsis;
-}
+.shader-picker { width: min(100%, 420px); margin-top: 10px; }
 
 /* * *
 * Settings View (Java Tab)

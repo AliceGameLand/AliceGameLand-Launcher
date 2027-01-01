@@ -169,7 +169,16 @@
                         <button id="settingsShaderpackButton" type="button" class="settingsModsFolderButton"><%= lang('settings.openShaderpackFolder') %></button>
                     </div>
                     <p id="settingsShaderpackDesc" class="settingsModsNote"><%= lang('settings.shaderpackDesc') %></p>
-                    <select id="settingsShadersSelect" aria-label="<%= lang('settings.selectShaderpack') %>" aria-describedby="settingsShaderpackDesc"></select>
+                    <div class="option-picker shader-picker">
+                        <button id="settingsShadersSelect" type="button" role="combobox" aria-expanded="false" disabled
+                            aria-controls="settingsShaderOptions" aria-label="<%= lang('settings.selectShaderpack') %>" aria-describedby="settingsShaderValue settingsShaderpackDesc">
+                            <span id="settingsShaderValue"></span>
+                            <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+                                <path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                            </svg>
+                        </button>
+                        <ul id="settingsShaderOptions" role="listbox" aria-labelledby="settingsShadersHeading" hidden></ul>
+                    </div>
                 </section>
             </div>
         </div>

@@ -5,6 +5,7 @@ import serverIcon from './assets/js/servericon.js.mjs'
 import uiClick from './assets/js/uiclick.js.mjs'
 import { createJavaSettings } from './java-settings.mjs'
 import { createSkinSettings } from './skin-settings.mjs'
+import { createOptionPicker } from './option-picker.mjs'
 import { launchHelp } from './launch-help.mjs'
 
 const byId = id => document.getElementById(id)
@@ -503,10 +504,12 @@ function bindMods() {
     const local = byId('settingsDropinModsContent')
     const shaderNote = byId('settingsShaderpackDesc')
     const shaderSelect = byId('settingsShadersSelect')
+    const shaderPicker = createOptionPicker(shaderSelect, byId('settingsShaderOptions'), saveShader)
     const inventory = byId('settingsModsContainer')
     const openMods = byId('settingsDropinFileSystemButton')
     let request = 0
     let savedShader = ''
+    let shaderServerId
     let savingShader = false
     let changingMod = false
     function visible() {
@@ -566,6 +569,10 @@ function bindMods() {
         return row
     }
     async function refresh() {
+        if (shaderServerId !== activeServer?.id) {
+            shaderSelect.disabled = true
+            shaderPicker.close()
+        }
         if (!visible() || savingShader || changingMod) return
         const refreshId = ++request
         inventory.setAttribute('aria-busy', 'true')
@@ -575,17 +582,14 @@ function bindMods() {
             required.replaceChildren(...mods.required.map(name => modRow(name, true, '항상 켜짐')))
             local.replaceChildren(...mods.local.map(localRow))
             savedShader = mods.selectedShader ?? ''
-            const options = [new window.Option('끄기', ''), ...mods.shaders.map(name => new window.Option(name, name))]
+            const options = [{ id: '', name: '끄기' }, ...mods.shaders.map(name => ({ id: name, name }))]
             if (savedShader && !mods.shaders.includes(savedShader)) {
-                const missing = new window.Option(savedShader + ' · 파일 없음', savedShader)
-                missing.disabled = true
-                options.push(missing)
+                options.push({ id: savedShader, name: savedShader + ' (파일 없음)', disabled: true })
             }
-            shaderSelect.replaceChildren(...options)
-            shaderSelect.value = savedShader
+            shaderServerId = activeServer.id
             shaderSelect.disabled = !mods.shaderConfigReady || gameFields.lowSpec.checked || mods.lowSpecApplied
+            shaderPicker.setOptions(options, gameFields.lowSpec.checked ? '' : savedShader)
             if (gameFields.lowSpec.checked) {
-                shaderSelect.value = ''
                 shaderNote.textContent = '저사양 모드에서는 셰이더를 사용하지 않아요. 마인크래프트 설정에서 모드를 끌 수 있어요.'
             } else if (mods.lowSpecApplied) {
                 shaderNote.textContent = '이 서버를 한 번 실행하면 이전 셰이더 설정이 복원되고 다시 변경할 수 있어요.'
@@ -601,22 +605,23 @@ function bindMods() {
         }
     }
     byId('settingsDropinRefreshNote').textContent = '모드 파일을 추가한 뒤 F5를 누르세요. 켜거나 끄면 바로 저장돼요.'
-    shaderSelect.disabled = true
-    shaderSelect.addEventListener('change', async () => {
-        const shader = shaderSelect.value
+    async function saveShader(shader) {
         savingShader = true
-        shaderSelect.disabled = true
+        request++
+        inventory.removeAttribute('aria-busy')
+        shaderSelect.setAttribute('aria-busy', 'true')
         try {
-            await core.invoke('select_shaderpack', { serverId: activeServer.id, shader: shader || null })
+            await core.invoke('select_shaderpack', { serverId: shaderServerId, shader: shader || null })
             savedShader = shader
         } catch (error) {
-            shaderSelect.value = savedShader
-            showError('셰이더를 변경하지 못했어요', error, shaderSelect)
+            shaderPicker.setValue(savedShader)
+            if (visible() && shaderServerId === activeServer.id) showError('셰이더를 변경하지 못했어요', error, shaderSelect)
         } finally {
             savingShader = false
-            shaderSelect.disabled = false
+            shaderSelect.removeAttribute('aria-busy')
+            if (visible() && shaderServerId !== activeServer.id) void refresh()
         }
-    })
+    }
     tab.addEventListener('click', refresh)
     window.addEventListener('focus', refresh)
     document.addEventListener('keydown', event => {
