@@ -32,6 +32,43 @@ test('unknown servers retain custom icons and absent icons use the mascot', () =
     }
 })
 
+test('Only a sole playable server or a remembered choice skips setup', async () => {
+    const source = fs.readFileSync(path.join(__dirname, '../tauri-ui/launcher.mjs'), 'utf8')
+    const profile = {}
+    const first = { id: 'one', mainServer: true }
+    const second = { id: 'two' }
+    const snapshot = { servers: [], showAliceTalk: true }
+    const focusable = { focus(){} }
+    let view, chosen, choices
+    const context = {
+        core: { invoke: async () => snapshot }, homeInitialized: true, activeProfile: profile,
+        activeServer: undefined, clearServerChoices(){}, byId: () => ({}),
+        homeList: { replaceChildren(...items){ choices = items } }, makeChoice: server => server,
+        setupList: { replaceChildren(){}, firstElementChild: focusable },
+        retryVisibility: focusable, changeServerAccount: focusable, showSavedProfileChoices(){},
+        showView(id){ view = id }, setActiveServer(server){ chosen = server }
+    }
+    const login = require('node:vm').runInNewContext(source.slice(source.indexOf('async function showAuthenticated('),
+        source.indexOf('async function accountAction(')) + '\nshowAuthenticated', context)
+    await login(profile)
+    assert.equal(view, 'serverSetupContainer')
+    assert.equal(chosen, undefined)
+    snapshot.servers = [first]
+    snapshot.selectedServer = 'removed'
+    await login(profile)
+    assert.equal(view, 'landingContainer')
+    assert.equal(chosen, first)
+    assert.equal(choices[1].name, '로스타시티 고민상담')
+    assert.equal(choices[1].previewOnly, true)
+    snapshot.servers.push(second)
+    await login(profile)
+    assert.equal(view, 'serverSetupContainer')
+    snapshot.selectedServer = second.id
+    await login(profile)
+    assert.equal(view, 'landingContainer')
+    assert.equal(chosen, second)
+})
+
 test('Alice Talk opens on both screens without connecting and restores play on a real server', async () => {
     const source = fs.readFileSync(path.join(__dirname, '../tauri-ui/launcher.mjs'), 'utf8')
     const section = (start, end) => source.slice(source.indexOf(start), source.indexOf(end, source.indexOf(start)))
@@ -45,7 +82,7 @@ test('Alice Talk opens on both screens without connecting and restores play on a
         }
     }
     const real = { id: 'AliceDiamond-26.2', name: 'Diamond', minecraftVersion: '26.2' }
-    const talk = { id: 'AliceTalk', name: '앨리스의 고민상담', minecraftVersion: '1.21.8', previewOnly: true }
+    const talk = { id: 'AliceTalk', name: '로스타시티 고민상담', minecraftVersion: '1.21.8', previewOnly: true }
     const calls = []
     const title = element('h1')
     const meta = element('p')

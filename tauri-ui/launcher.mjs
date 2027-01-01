@@ -315,6 +315,7 @@ function clearServerChoices() {
 }
 
 async function showAuthenticated(profile, { returnToSettings = false, refreshVisibility = true } = {}) {
+    const previousServerId = activeServer?.id
     clearServerChoices()
     if (activeProfile !== profile) setActiveProfile(profile)
     const snapshot = await core.invoke('launcher_snapshot', { refreshVisibility }).catch(() => null)
@@ -327,7 +328,8 @@ async function showAuthenticated(profile, { returnToSettings = false, refreshVis
     const remembered = availableServers.find(server => server.id === snapshot?.selectedServer)
     const initial = remembered ?? availableServers.find(server => server.mainServer) ?? availableServers[0]
     const unavailable = !snapshot || snapshot.visibilityUnavailable
-    needsServerSelection = !remembered
+    // 미리보기 서버는 실행 가능한 선택지에 포함하지 않는다.
+    needsServerSelection = !remembered && availableServers.length !== 1
     byId('firstServerTitle').hidden = byId('firstServerDescription').hidden = !initial
     byId('firstServerAccessEmpty').hidden = Boolean(initial) || unavailable
     byId('firstServerVisibilityFailed').hidden = !unavailable
@@ -335,7 +337,7 @@ async function showAuthenticated(profile, { returnToSettings = false, refreshVis
     retryVisibility.hidden = !unavailable
     if (initial) {
         const entries = snapshot.showAliceTalk
-            ? [...availableServers, { id: 'AliceTalk', name: '앨리스의 고민상담', minecraftVersion: '1.21.8', previewOnly: true }]
+            ? [...availableServers, { id: 'AliceTalk', name: '로스타시티 고민상담', minecraftVersion: '1.21.8', previewOnly: true }]
             : availableServers
         homeList.replaceChildren(...entries.map(server => makeChoice(server)))
         setupList.replaceChildren(...entries.map(server => makeChoice(server, true)))
@@ -343,7 +345,11 @@ async function showAuthenticated(profile, { returnToSettings = false, refreshVis
     }
 
     if (!initial) await showSavedProfileChoices()
-    if (remembered && returnToSettings) {
+    if (!needsServerSelection && returnToSettings) {
+        if (previousServerId !== activeServer.id) {
+            const java = await core.invoke('java_settings', { serverId: activeServer.id })
+            loadServerSettings(java)
+        }
         await showSettingsAccount()
         if (visibleView !== 'settingsContainer') await showView('settingsContainer')
         return
@@ -933,6 +939,16 @@ function settingsAccountRow(profile) {
     return row
 }
 
+function loadServerSettings(java) {
+    javaSettings.load(activeServer, java)
+    for (const row of document.querySelectorAll('.settingsSelServContent')) {
+        row.replaceChildren(...serverListing(activeServer).children)
+    }
+    for (const button of document.querySelectorAll('.settingsSwitchServerButton')) {
+        button.hidden = availableServers.length < 2
+    }
+}
+
 async function openSettings(id, source, refresh = false) {
     source.disabled = true
     try {
@@ -940,10 +956,7 @@ async function openSettings(id, source, refresh = false) {
             core.invoke('game_settings'),
             core.invoke('java_settings', { serverId: activeServer.id })
         ])
-        javaSettings.load(activeServer, java)
-        for (const row of document.querySelectorAll('.settingsSelServContent')) {
-            row.replaceChildren(...serverListing(activeServer).children)
-        }
+        loadServerSettings(java)
         for (const [key, field] of Object.entries(gameFields)) {
             const value = saved.game[key] ?? gameDefaults[key]
             if (field.type === 'checkbox') field.checked = value
