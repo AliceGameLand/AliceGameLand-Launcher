@@ -54,6 +54,7 @@ pub struct GameSettings {
     pub res_height: Option<u32>,
     pub fullscreen: Option<bool>,
     pub auto_connect: Option<bool>,
+    pub low_spec: bool,
     pub launch_detached: Option<bool>,
 }
 
@@ -311,6 +312,7 @@ mod tests {
 
         let mut preferences = Preferences::load(&path, root.path()).unwrap();
         assert!(!preferences.hide_launcher_while_playing());
+        assert!(!preferences.launch_settings("alice").0.low_spec);
         let saved = fs::read_to_string(&path).unwrap();
         assert!(saved.contains("existing-data"));
         assert!(saved.contains("4G"));
@@ -337,6 +339,7 @@ mod tests {
         let mut preferences = Preferences::default();
         let game = GameSettings {
             fullscreen: Some(true),
+            low_spec: true,
             ..GameSettings::default()
         };
         let java = JavaOptions {
@@ -368,6 +371,7 @@ mod tests {
         assert!(reopened.hide_launcher_while_playing());
         let (game, java) = reopened.launch_settings("alice");
         assert_eq!(game.fullscreen, Some(true));
+        assert!(game.low_spec);
         assert_eq!(java.min_ram.as_deref(), Some("3072M"));
         assert_eq!(java.max_ram.as_deref(), Some("6G"));
         assert_eq!(java.jvm_options.unwrap(), ["-Dexample=one value"]);

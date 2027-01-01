@@ -23,6 +23,7 @@ use crate::{
 };
 
 mod monitor;
+mod options;
 
 static PREPARATION: Mutex<()> = Mutex::new(());
 type AttachedChild = Arc<Mutex<Child>>;
@@ -287,55 +288,6 @@ fn path_text(path: &Path) -> Result<String> {
         .to_owned())
 }
 
-fn set_game_options(instance: &Path, fullscreen: bool) -> Result<()> {
-    let path = instance.join("options.txt");
-    let original = match fs::read_to_string(&path) {
-        Ok(contents) => contents,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => String::new(),
-        Err(error) => return Err(error.into()),
-    };
-    let mut updated = original.clone();
-    for (key, value) in [
-        ("tutorialStep:", "none"),
-        ("fullscreen:", if fullscreen { "true" } else { "false" }),
-    ] {
-        let mut found = false;
-        let mut lines = String::new();
-        for line in updated.split_inclusive('\n') {
-            if line.starts_with(key) {
-                let setting = line.trim_end_matches(['\r', '\n']);
-                lines.push_str(key);
-                lines.push_str(value);
-                lines.push_str(&line[setting.len()..]);
-                found = true;
-            } else {
-                lines.push_str(line);
-            }
-        }
-        if !found {
-            let newline = if original.contains("\r\n") {
-                "\r\n"
-            } else {
-                "\n"
-            };
-            if !lines.is_empty() && !lines.ends_with('\n') {
-                lines.push_str(newline);
-            }
-            lines.push_str(key);
-            lines.push_str(value);
-            lines.push_str(newline);
-        }
-        updated = lines;
-    }
-    if updated != original {
-        let mut stage = tempfile::NamedTempFile::new_in(instance)?;
-        stage.write_all(updated.as_bytes())?;
-        stage.as_file().sync_all()?;
-        stage.persist(path)?;
-    }
-    Ok(())
-}
-
 fn write_mod_list(instance: &Path, loader: &Loader) -> Result<Vec<String>> {
     if loader.mods.is_empty() {
         return Ok(Vec::new());
@@ -528,7 +480,7 @@ fn prepare_launch(
         args.push("--fullscreen".into());
     }
     args.extend(write_mod_list(&instance, &loader)?);
-    set_game_options(&instance, fullscreen)?;
+    options::apply(&instance, fullscreen, launch.settings.low_spec)?;
     let mut command = java::command(&java);
     command
         .args(args)
@@ -858,13 +810,13 @@ mod tests {
             "guiScale:4\r\ntutorialStep:movement\r\nresourcePacks:[]",
         )
         .unwrap();
-        set_game_options(instance.path(), true).unwrap();
+        options::apply(instance.path(), true, false).unwrap();
         let updated = fs::read_to_string(&path).unwrap();
         assert_eq!(
             updated,
             "guiScale:4\r\ntutorialStep:none\r\nresourcePacks:[]\r\nfullscreen:true\r\n"
         );
-        set_game_options(instance.path(), true).unwrap();
+        options::apply(instance.path(), true, false).unwrap();
         assert_eq!(fs::read_to_string(path).unwrap(), updated);
     }
 }

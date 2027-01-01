@@ -59,6 +59,7 @@ pub struct ModSettings {
     shaders: Vec<String>,
     selected_shader: Option<String>,
     shader_config_ready: bool,
+    low_spec_applied: bool,
 }
 
 const SHADER_OVERRIDE: &[u8] = b"\n\n# AliceGameLand launcher shader selection\n";
@@ -99,26 +100,17 @@ impl ModSettings {
         let (required, managed) = managed_mods(server)?;
         let local = local_mods(server, instance, &managed)?;
         let shaders = shader_files(instance)?;
-        let config = iris_config(instance)?;
-        let selected_shader = config
-            .as_deref()
-            .map(javaproperties::Properties::parse)
-            .transpose()?
-            .and_then(|settings| {
-                if settings.get("enableShaders") == Some("false") {
-                    return None;
-                }
-                settings
-                    .get("shaderPack")
-                    .filter(|pack| !pack.is_empty())
-                    .map(str::to_owned)
-            });
+        let config = shader_state(instance)?;
+        let shader_config_ready = config.is_some();
+        let selected_shader =
+            config.and_then(|(pack, enabled)| (enabled && !pack.is_empty()).then_some(pack));
         Ok(Self {
             required,
             local,
             shaders,
             selected_shader,
-            shader_config_ready: config.is_some(),
+            shader_config_ready,
+            low_spec_applied: instance.join(LOW_SPEC_BACKUP).is_file(),
         })
     }
 }
@@ -297,19 +289,39 @@ fn iris_config(instance: &Path) -> artifacts::Result<Option<Vec<u8>>> {
     Ok(Some(fs::read(path)?))
 }
 
+pub const LOW_SPEC_BACKUP: &str = ".alice-low-spec.json";
+
+pub fn shader_state(instance: &Path) -> artifacts::Result<Option<(String, bool)>> {
+    let Some(config) = iris_config(instance)? else {
+        return Ok(None);
+    };
+    let settings = javaproperties::Properties::parse(&config)?;
+    Ok(Some((
+        settings.get("shaderPack").unwrap_or_default().to_owned(),
+        settings.get("enableShaders") != Some("false"),
+    )))
+}
+
 pub fn select_shader(instance: &Path, shader: Option<&str>) -> artifacts::Result<()> {
+    if instance.join(LOW_SPEC_BACKUP).try_exists()? {
+        return Err("저사양 모드를 끄고 게임을 한 번 실행한 뒤 셰이더를 변경해 주세요.".into());
+    }
     if let Some(shader) = shader {
         if !shader_files(instance)?.iter().any(|name| name == shader) {
             return Err("선택한 셰이더팩을 찾지 못했어요.".into());
         }
     }
+    write_shader(instance, shader, shader.is_some())
+}
+
+// A temporary performance setting must not replace the player's chosen pack.
+pub fn write_shader(instance: &Path, shader: Option<&str>, enabled: bool) -> artifacts::Result<()> {
     let original =
         iris_config(instance)?.ok_or("게임을 한 번 실행한 뒤 셰이더를 설정해 주세요.")?;
     let settings = javaproperties::Properties::parse(&original)?;
     let pack = shader
         .or_else(|| settings.get("shaderPack"))
         .unwrap_or_default();
-    let enabled = if shader.is_some() { "true" } else { "false" };
     // Java properties use the last value for a key. Only replace our own trailing override.
     let suffix = original
         .windows(SHADER_OVERRIDE.len())
