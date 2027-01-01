@@ -8,7 +8,7 @@ test('Launch help distinguishes system and game memory, graphics, authentication
     const help = error => launchHelp({ server, error }, 'v1.0.99')
     assert.match(help('Could not reserve enough space for object heap').hint, /줄여/)
     assert.match(help('java.lang.OutOfMemoryError: Java heap space').hint, /늘려/)
-    assert.equal(help('Java 25 실행 파일을 선택해 주세요.').target, 'advanced')
+    assert.equal(help('Java 25 실행 파일을 선택해 주세요.').target, 'java')
     assert.equal(help('OpenGL error').target, 'game')
     assert.equal(help('로그인이 만료됐어요.').target, 'account')
     assert.equal(help('모드 호환성 문제').target, 'mods')

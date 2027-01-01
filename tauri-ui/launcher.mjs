@@ -178,10 +178,10 @@ function showLaunchFailure(failure) {
     const shortcut = byId('launchFailureSettings')
     const status = byId('launchFailureCopyStatus')
     const pages = {
-        advanced: ['settingsTabMinecraft', '고급 설정 열기'],
-        game: ['settingsTabMinecraft', '게임 설정 열기'],
+        java: ['settingsTabJava', 'Java 설정 열기'],
+        game: ['settingsTabMinecraft', '마인크래프트 설정 열기'],
         account: ['settingsTabAccount', '계정 설정 열기'],
-        mods: ['settingsTabMods', '모드 및 셰이더 열기'],
+        mods: ['settingsTabMods', '모드 설정 열기'],
         launcher: ['settingsTabLauncher', '런처 설정 열기']
     }
     const page = pages[help.target]
@@ -216,11 +216,6 @@ function showLaunchFailure(failure) {
         dismiss()
         if (!sameGame() || !page) return
         await openSettings(page[0], playButton)
-        if (visibleView !== 'settingsContainer' || help.target !== 'advanced') return
-        const advanced = byId('settingsTabJava')
-        advanced.open = true
-        advanced.querySelector('summary').focus()
-        advanced.scrollIntoView({ block: 'start' })
     }
 }
 
@@ -578,7 +573,6 @@ function bindMods() {
             const mods = await core.invoke('mod_settings', { serverId: activeServer.id })
             if (refreshId !== request || !visible()) return
             required.replaceChildren(...mods.required.map(name => modRow(name, true, '항상 켜짐')))
-            byId('requiredModsCount').textContent = mods.required.length + '개'
             local.replaceChildren(...mods.local.map(localRow))
             savedShader = mods.selectedShader ?? ''
             const options = [new window.Option('끄기', ''), ...mods.shaders.map(name => new window.Option(name, name))]
@@ -592,7 +586,7 @@ function bindMods() {
             shaderSelect.disabled = !mods.shaderConfigReady || gameFields.lowSpec.checked || mods.lowSpecApplied
             if (gameFields.lowSpec.checked) {
                 shaderSelect.value = ''
-                shaderNote.textContent = '저사양 모드에서는 셰이더를 사용하지 않아요. 게임 설정에서 모드를 끌 수 있어요.'
+                shaderNote.textContent = '저사양 모드에서는 셰이더를 사용하지 않아요. 마인크래프트 설정에서 모드를 끌 수 있어요.'
             } else if (mods.lowSpecApplied) {
                 shaderNote.textContent = '이 서버를 한 번 실행하면 이전 셰이더 설정이 복원되고 다시 변경할 수 있어요.'
             } else {
@@ -685,11 +679,10 @@ function bindUpdates({ version, updatesAvailable }) {
     button.disabled = !updatesAvailable
     notes.style.whiteSpace = 'pre-wrap'
     if (!updatesAvailable) return
-    reminder.addEventListener('click', () => openSettings('settingsTabAbout', reminder))
+    reminder.addEventListener('click', () => openSettings('settingsTabUpdate', reminder))
 
     function showRelease() {
         const current = release?.version ?? version
-        byId('settingsAboutCurrentVersionValue').hidden = !release
         const prerelease = current.split('+')[0].includes('-')
         number.textContent = current
         byId('settingsUpdateVersionTitle').textContent = prerelease ? '프리릴리스' : '안정 버전'
@@ -759,8 +752,7 @@ function bindUpdates({ version, updatesAvailable }) {
 }
 
 function bindAbout(version) {
-    byId('settingsAboutCurrentVersionValue').textContent = 'v' + version
-    byId('settingsAboutCurrentVersionValue').hidden = true
+    byId('settingsAboutCurrentVersionValue').textContent = version
     const about = byId('settingsTabAbout')
     bindProjectPage(byId('settingsAboutSourceButton'), 'source')
     bindProjectPage(byId('settingsAboutSupportButton'), 'issues')
@@ -1038,8 +1030,6 @@ async function openSettings(id, source, refresh = false) {
         await showSettingsAccount()
         selectSettingsTab(id)
         if (!refresh) {
-            byId('settingsTabJava').open = false
-            byId('settingsReqModsHeading').parentElement.open = false
             byId(id).scrollTop = 0
             await showView('settingsContainer')
             settingsTabs.find(tab => tab.getAttribute('rSc') === id)?.focus()
