@@ -42,6 +42,7 @@ let visibleView
 let viewFade
 let viewRevision = 0
 let homeInitialized = false
+let refreshMods
 let statusRequest = 0
 let selectedGameDirectory = null
 const javaSettings = createJavaSettings(document,
@@ -58,10 +59,11 @@ const gameFields = {
     resWidth: byId('settingsGameWidth'),
     resHeight: byId('settingsGameHeight'),
     fullscreen: document.querySelector('[cValue=Fullscreen]'),
+    lowSpec: byId('lowSpec'),
     autoConnect: document.querySelector('[cValue=AutoConnect]'),
     launchDetached: document.querySelector('[cValue=LaunchDetached]')
 }
-const gameDefaults = { resWidth: 1280, resHeight: 720, fullscreen: false, autoConnect: true, launchDetached: true }
+const gameDefaults = { resWidth: 1280, resHeight: 720, fullscreen: false, lowSpec: false, autoConnect: true, launchDetached: true }
 
 for (const [suffix, action] of [['close', 'close'], ['minimize', 'minimize'], ['restoredown', 'toggleMaximize']]) {
     const control = byId('frameButton_' + suffix) ?? byId('frameButtonDarwin_' + suffix)
@@ -523,6 +525,7 @@ function bindMods() {
             const mods = await core.invoke('mod_settings', { serverId: activeServer.id })
             if (refreshId !== request || !visible()) return
             required.replaceChildren(...mods.required.map(name => modRow(name, true, '항상 켜짐')))
+            byId('requiredModsCount').textContent = mods.required.length + '개'
             local.replaceChildren(...mods.local.map(localRow))
             savedShader = mods.selectedShader ?? ''
             const options = [new window.Option('끄기', ''), ...mods.shaders.map(name => new window.Option(name, name))]
@@ -533,17 +536,24 @@ function bindMods() {
             }
             shaderSelect.replaceChildren(...options)
             shaderSelect.value = savedShader
-            shaderSelect.disabled = !mods.shaderConfigReady
-            shaderNote.textContent = mods.shaderConfigReady
-                ? '셰이더 선택은 이 서버의 Iris 설정에 바로 저장돼요.'
-                : '게임을 한 번 실행한 뒤 셰이더를 바꿀 수 있어요.'
+            shaderSelect.disabled = !mods.shaderConfigReady || gameFields.lowSpec.checked || mods.lowSpecApplied
+            if (gameFields.lowSpec.checked) {
+                shaderSelect.value = ''
+                shaderNote.textContent = '저사양 모드에서는 셰이더를 사용하지 않아요. 게임 설정에서 모드를 끌 수 있어요.'
+            } else if (mods.lowSpecApplied) {
+                shaderNote.textContent = '이 서버를 한 번 실행하면 이전 셰이더 설정이 복원되고 다시 변경할 수 있어요.'
+            } else {
+                shaderNote.textContent = mods.shaderConfigReady
+                    ? '셰이더 선택은 이 서버에 바로 저장돼요.'
+                    : '게임을 한 번 실행한 뒤 셰이더를 바꿀 수 있어요.'
+            }
         } catch (error) {
             if (refreshId === request && visible()) showError('모드 설정을 열지 못했어요', error, tab)
         } finally {
             if (refreshId === request) inventory.removeAttribute('aria-busy')
         }
     }
-    byId('settingsDropinRefreshNote').textContent = '폴더에 파일을 추가한 뒤 이 탭으로 돌아오거나 F5를 누르세요. 켜기·끄기는 바로 저장돼요.'
+    byId('settingsDropinRefreshNote').textContent = '모드 파일을 추가한 뒤 F5를 누르세요. 켜거나 끄면 바로 저장돼요.'
     shaderSelect.disabled = true
     shaderSelect.addEventListener('change', async () => {
         const shader = shaderSelect.value
@@ -617,10 +627,11 @@ function bindUpdates({ version, updatesAvailable }) {
     button.disabled = !updatesAvailable
     notes.style.whiteSpace = 'pre-wrap'
     if (!updatesAvailable) return
-    reminder.addEventListener('click', () => openSettings('settingsTabUpdate', reminder))
+    reminder.addEventListener('click', () => openSettings('settingsTabAbout', reminder))
 
     function showRelease() {
         const current = release?.version ?? version
+        byId('settingsAboutCurrentVersionValue').hidden = !release
         const prerelease = current.split('+')[0].includes('-')
         number.textContent = current
         byId('settingsUpdateVersionTitle').textContent = prerelease ? '프리릴리스' : '안정 버전'
@@ -690,7 +701,8 @@ function bindUpdates({ version, updatesAvailable }) {
 }
 
 function bindAbout(version) {
-    byId('settingsAboutCurrentVersionValue').textContent = version
+    byId('settingsAboutCurrentVersionValue').textContent = 'v' + version
+    byId('settingsAboutCurrentVersionValue').hidden = true
     const about = byId('settingsTabAbout')
     bindProjectPage(byId('settingsAboutSourceButton'), 'source')
     bindProjectPage(byId('settingsAboutSupportButton'), 'issues')
@@ -968,9 +980,13 @@ async function openSettings(id, source, refresh = false) {
         await showSettingsAccount()
         selectSettingsTab(id)
         if (!refresh) {
+            byId('settingsTabJava').open = false
+            byId('settingsReqModsHeading').parentElement.open = false
+            byId(id).scrollTop = 0
             await showView('settingsContainer')
             settingsTabs.find(tab => tab.getAttribute('rSc') === id)?.focus()
         }
+        if (id === 'settingsTabMods') await refreshMods()
     } catch (error) {
         showError('설정을 열지 못했어요', error, source)
     } finally {
@@ -1094,7 +1110,7 @@ function initializeHome(snapshot) {
             if (!tab.hasAttribute('selected')) selectSettingsTab(id, true)
         })
     }
-    const refreshMods = bindMods()
+    refreshMods = bindMods()
     launcherSettings.querySelector('.settingsFileSelDesc').textContent = '게임 파일은 이 폴더에 저장돼요. 폴더를 바꾸면 기존 파일은 원래 위치에 남아요.'
     const openLauncherLogs = byId('openLauncherLogsButton')
     openLauncherLogs.addEventListener('click', async () => {
@@ -1156,7 +1172,6 @@ function initializeHome(snapshot) {
                 setActiveServer(server)
                 return async () => {
                     await openSettings(tab, button, true)
-                    await refreshMods()
                 }
             })
         })
