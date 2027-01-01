@@ -664,7 +664,11 @@ input { caret-color: var(--blue); accent-color: var(--blue); }
 }
 #overlayContainer h2 { margin: 0 0 10px; font-size: 21px; line-height: 1.25; }
 #overlayDesc { color: var(--muted); overflow-wrap: anywhere; }
-#launchFailureDesc { color: var(--muted); line-height: 1.65; }
+.failure-context { display: flex; align-items: center; gap: 6px; margin-bottom: 12px; color: var(--danger); font-weight: 600; }
+.failure-context svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+#launchFailureDesc { color: var(--muted); line-height: 1.65; word-break: keep-all; }
+#launchFailureSettings { margin-top: 12px; color: var(--blue); background: var(--blue-wash); }
+#launchFailureSettings:hover { color: var(--on-blue); background: var(--blue); }
 #overlayContainer #launchFailureContent { max-height: calc(100dvh - var(--frame-height) - 40px); overflow: auto; }
 #overlayContainer #skinChangeContent { width: min(100%, 850px); animation: none; }
 #overlayContainer #skinChangeTitle { margin: 0; }
@@ -822,7 +826,7 @@ input { caret-color: var(--blue); accent-color: var(--blue); }
 #launchFailureDetails { margin-top: 16px; color: var(--muted); font-size: 13px; }
 #launchFailureDetails summary { width: fit-content; cursor: pointer; color: var(--blue); }
 #launchFailureDiagnostic { max-height: 130px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; padding: 12px; background: var(--rail); border-radius: 6px; font-size: 12px; }
-#launchFailureCopy { color: var(--blue); background: var(--blue-wash); padding: 8px 12px; border-radius: 6px; }
+#launchFailureCopy { border: 0; color: var(--blue); background: var(--blue-wash); padding: 8px 12px; border-radius: 6px; font-weight: 600; }
 #launchFailureCopy:hover { background: var(--line); }
 #launchFailureCopyStatus { margin-inline-start: 8px; }
 .launch-failure-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 20px; }
@@ -1973,7 +1977,10 @@ input:checked + .toggleSwitchSlider:before {
     #settingsContainer .settingsAuthAccountActions { flex-direction: row; padding-top: 0; }
 }
 @media (max-height: 540px) {
-    #launchFailureDiagnostic { max-height: 80px; }
+    #overlayContainer #launchFailureContent { padding: 16px 20px; }
+    #launchFailureDetails, #launchFailureSettings, .launch-failure-actions { margin-top: 8px; }
+    #launchFailureDiagnostic { max-height: 76px; margin-block: 6px; padding: 8px; }
+    .failure-context { margin-bottom: 6px; }
     #settingsContainerLeft { padding-block: 12px; }
     #settingsNavHeader { margin-bottom: 8px; }
     #settingsNavContentBottom { padding-top: 10px; }

@@ -38,8 +38,13 @@
         </div>
     </div>
     <div id="launchFailureContent" role="dialog" aria-modal="true" aria-labelledby="launchFailureTitle" aria-describedby="launchFailureDesc" tabindex="-1" style="display: none;">
+        <div class="failure-context">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8"/><path d="M10 6v5m0 3v.2"/></svg>
+            <span id="launchFailureServer"></span>
+        </div>
         <h2 id="launchFailureTitle"></h2>
         <p id="launchFailureDesc"></p>
+        <button id="launchFailureSettings" type="button" class="quiet-button" hidden></button>
         <details id="launchFailureDetails">
             <summary><%= lang('overlay.launchFailureDetails') %></summary>
             <pre id="launchFailureDiagnostic"></pre>

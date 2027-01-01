@@ -62,9 +62,9 @@ test('Each game releases controls independently and still reports later crashes'
     const errors = []
     const overlay = { style: {} }
     const context = {
-        overlay, document: {}, window: { setTimeout, clearTimeout },
+        overlay, launchDetails: { hidden: true }, window: { setTimeout, clearTimeout },
         renderLaunchProgress: event => stages.push(event.message),
-        showError(title, message) { errors.push({ title, message }) }
+        showLaunchFailure(failure) { errors.push(failure) }
     }
     const monitor = vm.runInNewContext(source.slice(source.indexOf('const crashes ='),
         source.indexOf('function setActiveServer(')) + '\nmonitorLaunch', context)
@@ -81,11 +81,12 @@ test('Each game releases controls independently and still reports later crashes'
     await next
     assert.deepEqual(stages, ['loading'])
     assert.equal(errors.length, 1)
-    assert.match(errors[0].title, /^A /)
-    assert.match(errors[0].message, /memory.*1/)
+    assert.equal(errors[0].server.name, 'A')
+    assert.equal(errors[0].advice, 'memory')
+    assert.equal(errors[0].code, 1)
     const early = {}
     const wait = monitor(early, { name: 'C' })
     early.onmessage({ phase: 'exited', code: 2, advice: 'mods' })
     await wait()
-    assert.match(errors[1].title, /^C /)
+    assert.equal(errors[1].server.name, 'C')
 })

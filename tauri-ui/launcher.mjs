@@ -5,6 +5,7 @@ import serverIcon from './assets/js/servericon.js.mjs'
 import uiClick from './assets/js/uiclick.js.mjs'
 import { createJavaSettings } from './java-settings.mjs'
 import { createSkinSettings } from './skin-settings.mjs'
+import { launchHelp } from './launch-help.mjs'
 
 const byId = id => document.getElementById(id)
 const { core, window: windowApi } = window.__TAURI__
@@ -169,22 +170,74 @@ function showError(title, message, restoreFocus) {
     openDialog(byId('overlayContent'), restoreFocus, acknowledge)
 }
 
+function showLaunchFailure(failure) {
+    const { server, accountId } = failure
+    const help = launchHelp(failure, byId('homeLauncherVersion').textContent)
+    const panel = byId('launchFailureContent')
+    const retry = byId('launchFailureRetry')
+    const shortcut = byId('launchFailureSettings')
+    const status = byId('launchFailureCopyStatus')
+    const pages = {
+        advanced: ['settingsTabMinecraft', '고급 설정 열기'],
+        game: ['settingsTabMinecraft', '게임 설정 열기'],
+        account: ['settingsTabAccount', '계정 설정 열기'],
+        mods: ['settingsTabMods', '모드 및 셰이더 열기'],
+        launcher: ['settingsTabLauncher', '런처 설정 열기']
+    }
+    const page = pages[help.target]
+    // A detached game may fail after the player has switched accounts or servers.
+    const sameGame = () => visibleView === 'landingContainer' && activeProfile?.id === accountId
+        && homeServer?.id === server.id && !accountActionInProgress && !playButton.disabled
+    retry.hidden = !sameGame()
+    shortcut.hidden = !page || retry.hidden
+    if (page) shortcut.textContent = page[1]
+    byId('launchFailureServer').textContent = server.name
+    byId('launchFailureTitle').textContent = help.title
+    byId('launchFailureDesc').textContent = help.hint
+    byId('launchFailureDetails').open = false
+    byId('launchFailureDiagnostic').textContent = help.diagnostic
+    status.textContent = ''
+    byId('launchFailureCopy').onclick = async () => {
+        try {
+            await window.navigator.clipboard.writeText(help.diagnostic)
+            status.textContent = '복사했어요.'
+        } catch {
+            const selection = window.getSelection()
+            selection.selectAllChildren(byId('launchFailureDiagnostic'))
+            status.textContent = '선택된 내용을 복사해 주세요.'
+        }
+    }
+    const dismiss = openDialog(panel, sameGame() ? playButton : document.activeElement, byId('launchFailureClose'))
+    retry.onclick = () => {
+        dismiss()
+        if (sameGame()) playButton.click()
+    }
+    shortcut.onclick = async () => {
+        dismiss()
+        if (!sameGame() || !page) return
+        await openSettings(page[0], playButton)
+        if (visibleView !== 'settingsContainer' || help.target !== 'advanced') return
+        const advanced = byId('settingsTabJava')
+        advanced.open = true
+        advanced.querySelector('summary').focus()
+        advanced.scrollIntoView({ block: 'start' })
+    }
+}
+
 const crashes = []
 function showNextCrash() {
-    if (!crashes.length || overlay.style.display === 'grid') return
-    const { server, code, advice } = crashes.shift()
-    const suffix = code == null ? '' : ' (종료 코드 ' + code + ')'
-    showError(server.name + ' 게임이 예기치 않게 종료됐어요', advice + suffix, document.activeElement)
+    if (!crashes.length || overlay.style.display === 'grid' || !launchDetails.hidden) return
+    showLaunchFailure(crashes.shift())
 }
 
 // Each channel belongs to one game, including crashes after the launch controls reset.
-function monitorLaunch(progress, server) {
+function monitorLaunch(progress, server, accountId) {
     let finish
     const ready = new Promise(resolve => { finish = resolve })
     let waiting = true
     progress.onmessage = event => {
         if (event.phase === 'exited' && event.advice) {
-            crashes.push({ server, ...event })
+            crashes.push({ server, accountId, ...event })
             showNextCrash()
         }
         if (!waiting) return
@@ -596,6 +649,11 @@ function bindProjectPage(link, page) {
         try {
             await core.invoke('open_project_page', { page })
         } catch (error) {
+            if (link.id === 'launchFailureReport') {
+                byId('launchFailureDetails').open = true
+                byId('launchFailureCopyStatus').textContent = '문제 신고 페이지를 열지 못했어요.'
+                return
+            }
             showError('링크를 열지 못했어요', error, link)
         }
     }
@@ -1189,7 +1247,8 @@ function initializeHome(snapshot) {
         const server = homeServer
         if (!server || server.previewOnly || needsServerSelection) return
         const progress = new core.Channel()
-        const waitForGame = monitorLaunch(progress, server)
+        const accountId = activeProfile.id
+        const waitForGame = monitorLaunch(progress, server, accountId)
         accountButton.disabled = true
         for (const button of homeList.querySelectorAll('button')) button.disabled = true
         playButton.disabled = true
@@ -1200,13 +1259,14 @@ function initializeHome(snapshot) {
             await core.invoke('play_server', { serverId: server.id, progress })
             await waitForGame()
         } catch (error) {
-            showError('게임을 시작하지 못했어요', error, playButton)
+            crashes.push({ server, accountId, error })
         } finally {
             launchDetails.hidden = true
             accountButton.disabled = false
             byId('launch_content').hidden = false
             playButton.disabled = !homeServer || homeServer.previewOnly || needsServerSelection
             for (const button of homeList.querySelectorAll('button')) button.disabled = false
+            showNextCrash()
         }
     })
 }

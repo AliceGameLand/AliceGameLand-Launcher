@@ -52,7 +52,7 @@ for (const name of ['serverart.js', 'servericon.js', 'uiclick.js']) {
 }
 await cp(path.join(root, 'tauri-ui', 'launcher.mjs'), path.join(output, 'launcher.mjs'))
 await cp(path.join(root, 'tauri-ui', 'java-settings.mjs'), path.join(output, 'java-settings.mjs'))
-for (const module of ['startup-update.mjs', 'skin-settings.mjs', 'skin-preview.mjs', 'skin-library.mjs', 'cape-picker.mjs']) {
+for (const module of ['startup-update.mjs', 'launch-help.mjs', 'skin-settings.mjs', 'skin-preview.mjs', 'skin-library.mjs', 'cape-picker.mjs']) {
     await cp(path.join(root, 'tauri-ui', module), path.join(output, module))
 }
 await writeFile(path.join(output, 'index.html'), html)
